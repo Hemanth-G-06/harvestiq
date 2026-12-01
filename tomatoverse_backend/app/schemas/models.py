@@ -13,12 +13,10 @@ class SourceBadge(str, Enum):
     SIMULATED = "SIMULATED"
 
 
-class RipenessStage(str, Enum):
-    MATURE_GREEN = "mature_green"
-    BREAKER = "breaker"
-    TURNING = "turning"
-    PINK = "pink"
-    RED = "red"
+class UserRole(str, Enum):
+    FARMER = "farmer"
+    BUYER = "buyer"
+    ADMIN = "admin"
 
 
 class MoistureSensorType(str, Enum):
@@ -28,57 +26,12 @@ class MoistureSensorType(str, Enum):
     NONE = "none"
 
 
-class UserRole(str, Enum):
-    FARMER = "farmer"
-    ADMIN = "admin"
-
-
-class SellCategory(str, Enum):
-    SELL_FIRST = "SELL_FIRST"
-    SELL_SOON = "SELL_SOON"
-    HOLD = "HOLD"
-
-
-class RiskLevel(str, Enum):
-    LOW = "Low"
-    MEDIUM = "Medium"
-    HIGH = "High"
-
-
-class ConfidenceLevel(str, Enum):
-    LOW = "Low"
-    MEDIUM = "Medium"
-    HIGH = "High"
-
-
-class UserProfile(BaseModel):
-    uid: str
-    phone: Optional[str] = None
-    email: Optional[str] = None
-    name: str = "Farmer"
-    village: str = "Varuna"
-    district: str = "Mysuru"
-    language: str = "en"
-    role: UserRole = UserRole.FARMER
-    default_market_id: str = "mysuru_apmc"
-    moisture_sensor_type: MoistureSensorType = MoistureSensorType.UNCONFIGURED
-    moisture_prompt_answered: bool = False
-    onboarding_complete: bool = False
-    transport_rate_override_inr_km: Optional[float] = None
-    simulator_enabled: bool = False
-
-
-class OnboardingUpdate(BaseModel):
-    language: Optional[str] = None
-    name: Optional[str] = None
-    village: Optional[str] = None
-    district: Optional[str] = None
-    default_market_id: Optional[str] = None
-    moisture_sensor_type: Optional[MoistureSensorType] = None
-    moisture_prompt_answered: Optional[bool] = None
-    onboarding_complete: Optional[bool] = None
-    transport_rate_override_inr_km: Optional[float] = None
-    simulator_enabled: Optional[bool] = None
+class RipenessStage(str, Enum):
+    GREEN = "mature_green"
+    BREAKER = "breaker"
+    TURNING = "turning"
+    PINK = "pink"
+    RED = "red"
 
 
 class PhoneOtpRequest(BaseModel):
@@ -88,32 +41,68 @@ class PhoneOtpRequest(BaseModel):
 class PhoneOtpVerify(BaseModel):
     phone: str = Field(..., min_length=8, max_length=18)
     otp: str = Field(..., min_length=4, max_length=8)
+    role: UserRole = UserRole.FARMER
 
 
 class EmailAuthRequest(BaseModel):
-    email: str
-    password: str = Field(..., min_length=4)
-    name: Optional[str] = None
+    email: str = Field(..., min_length=5, max_length=120)
+    password: str = Field(..., min_length=4, max_length=100)
+    name: Optional[str] = Field(default=None, max_length=100)
+    role: UserRole = UserRole.FARMER
     is_signup: bool = False
 
 
-class DeviceCreate(BaseModel):
-    device_id: str
-    crate_id: Optional[str] = None
-    sensor_type: str = "DHT22+HX711"
-    temp_offset: float = 0.0
-    humidity_offset: float = 0.0
-    weight_tare: float = 0.0
-    weight_scale: float = 1.0
+class ProfileUpdate(BaseModel):
+    language: Optional[str] = None
+    name: Optional[str] = Field(default=None, min_length=1, max_length=100)
+    village: Optional[str] = Field(default=None, max_length=100)
+    district: Optional[str] = Field(default=None, max_length=100)
+    default_market_id: Optional[str] = None
+    moisture_sensor_type: Optional[MoistureSensorType] = None
+    moisture_prompt_answered: Optional[bool] = None
+    onboarding_complete: Optional[bool] = None
+    transport_rate_override_inr_km: Optional[float] = Field(default=None, ge=0.0, le=500.0)
 
 
-class DeviceCalibrationUpdate(BaseModel):
-    temp_offset: Optional[float] = None
-    humidity_offset: Optional[float] = None
-    weight_tare: Optional[float] = None
-    weight_scale: Optional[float] = None
-    crate_id: Optional[str] = None
+# ---- Module 1: HarvestVision ----
 
+class BatchCreateRequest(BaseModel):
+    batch_name: str = Field(..., min_length=2, max_length=120)
+    variety: str = Field(default="arka_rakshak", min_length=2, max_length=60)
+    harvest_date: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
+    quantity_crates: int = Field(..., ge=1, le=500)
+    initial_weight_kg: float = Field(..., gt=0.5, le=25000.0)
+    location: str = Field(default="Varuna, Mysuru", min_length=2, max_length=120)
+    ripeness_stage: RipenessStage = RipenessStage.TURNING
+    grade: str = Field(default="B", pattern=r"^[ABC]$")
+    defect_pct: float = Field(default=0.0, ge=0.0, le=100.0)
+    storage_type: str = Field(default="ventilated_shed", max_length=60)
+    notes: Optional[str] = Field(default=None, max_length=500)
+    idempotency_key: Optional[str] = Field(default=None, max_length=80)
+
+
+class BatchUpdateRequest(BaseModel):
+    batch_name: Optional[str] = Field(default=None, min_length=2, max_length=120)
+    variety: Optional[str] = Field(default=None, min_length=2, max_length=60)
+    harvest_date: Optional[str] = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+    quantity_crates: Optional[int] = Field(default=None, ge=1, le=500)
+    location: Optional[str] = Field(default=None, max_length=120)
+    ripeness_stage: Optional[RipenessStage] = None
+    grade: Optional[str] = Field(default=None, pattern=r"^[ABC]$")
+    defect_pct: Optional[float] = Field(default=None, ge=0.0, le=100.0)
+    storage_type: Optional[str] = None
+    notes: Optional[str] = Field(default=None, max_length=500)
+    reason: Optional[str] = Field(default=None, max_length=200)
+
+
+class ManualGradeRequest(BaseModel):
+    grade: str = Field(..., pattern=r"^[ABC]$")
+    ripeness_stage: Optional[RipenessStage] = None
+    defect_pct: Optional[float] = Field(default=None, ge=0.0, le=100.0)
+    notes: Optional[str] = Field(default=None, max_length=300)
+
+
+# ---- Protected Sensor Ingestion + Module 2: FreshGuard ----
 
 class ReadingIngest(BaseModel):
     device_id: str
@@ -127,92 +116,129 @@ class ReadingIngest(BaseModel):
     recorded_at: Optional[str] = None
 
 
-class ManualReadingInput(BaseModel):
-    crate_id: str
-    temperature_c: Optional[float] = None
-    humidity_pct: Optional[float] = None
-    weight_kg: Optional[float] = None
-    moisture_pct: Optional[float] = None
-    light_pct: Optional[float] = None
+class DeviceCreateRequest(BaseModel):
+    device_id: str = Field(..., min_length=2, max_length=64)
+    sensor_type: str = Field(default="DHT22+HX711", max_length=60)
+    temp_offset: float = 0.0
+    humidity_offset: float = 0.0
+    weight_tare: float = 0.0
+    weight_scale: float = 1.0
 
 
-class CrateCreate(BaseModel):
-    label: str = Field(..., min_length=1, max_length=80)
+class DeviceBatchLinkRequest(BaseModel):
+    device_id: str = Field(..., min_length=2, max_length=64)
+    batch_id: str = Field(..., min_length=3, max_length=64)
+    crate_label: Optional[str] = Field(default=None, max_length=80)
+
+
+class AlertThresholdUpdate(BaseModel):
+    temp_high_c: float = Field(default=30.0, ge=15.0, le=50.0)
+    temp_critical_c: float = Field(default=34.0, ge=20.0, le=55.0)
+    temp_low_c: float = Field(default=10.0, ge=-2.0, le=20.0)
+    humidity_high_pct: float = Field(default=95.0, ge=50.0, le=100.0)
+    humidity_low_pct: float = Field(default=75.0, ge=20.0, le=90.0)
+    sudden_weight_drop_pct: float = Field(default=3.5, ge=0.5, le=50.0)
+    offline_minutes: float = Field(default=15.0, ge=1.0, le=1440.0)
+
+
+class ManualFreshGuardReading(BaseModel):
+    batch_id: str
+    temperature_c: Optional[float] = Field(default=None, ge=-5.0, le=65.0)
+    humidity_pct: Optional[float] = Field(default=None, ge=0.0, le=100.0)
+    weight_kg: Optional[float] = Field(default=None, gt=0.1, le=25000.0)
+    moisture_pct: Optional[float] = Field(default=None, ge=0.0, le=100.0)
+
+
+# ---- Module 3: MandiConnect ----
+
+class ManualMarketPriceRequest(BaseModel):
+    market_id: str
+    variety: str = Field(default="all", max_length=60)
+    grade: str = Field(..., pattern=r"^[ABC]$")
+    price_per_kg_inr: float = Field(..., gt=0.0, le=500.0)
+    recorded_at: Optional[str] = None
+
+
+class BuyerCreateRequest(BaseModel):
+    name: str = Field(..., min_length=2, max_length=120)
+    buyer_type: str = Field(..., min_length=2, max_length=60)
+    contact: str = Field(..., min_length=6, max_length=30)
+    whatsapp: Optional[str] = None
+    location: str = Field(..., min_length=2, max_length=120)
+    district: str = Field(default="Mysuru", max_length=80)
+    distance_km: float = Field(default=12.0, ge=0.0, le=500.0)
+    accepted_grades: List[str] = Field(default_factory=lambda: ["A", "B"])
+    accepted_quantity_kg: float = Field(..., gt=0.0, le=50000.0)
+    min_quantity_kg: float = Field(default=10.0, ge=1.0, le=10000.0)
+    notes: Optional[str] = Field(default=None, max_length=300)
+
+
+class OfferCreateRequest(BaseModel):
+    buyer_id: str
     batch_id: Optional[str] = None
-    variety: str = "arka_rakshak"
-    ripeness_stage: RipenessStage = RipenessStage.TURNING
-    harvest_date: str
-    initial_weight_kg: float = Field(..., gt=0.1, le=200.0)
-    current_weight_kg: Optional[float] = None
-    device_id: Optional[str] = None
-    farmer_damage_pct: float = Field(0.0, ge=0.0, le=100.0)
-    storage_type: str = "ventilated_shed"
-    notes: Optional[str] = None
+    grade: str = Field(default="B", pattern=r"^[ABC]$")
+    variety: str = Field(default="all", max_length=60)
+    price_per_kg_inr: float = Field(..., gt=0.0, le=500.0)
+    quantity_kg: float = Field(..., gt=0.0, le=50000.0)
+    valid_until: str
+    pickup_terms: str = Field(default="farm_pickup", pattern=r"^(farm_pickup|mandi_drop|buyer_hub)$")
+    delivery_cost_inr: float = Field(default=0.0, ge=0.0, le=50000.0)
 
 
-class CrateUpdate(BaseModel):
-    label: Optional[str] = None
-    variety: Optional[str] = None
-    ripeness_stage: Optional[RipenessStage] = None
-    current_weight_kg: Optional[float] = None
-    device_id: Optional[str] = None
-    farmer_damage_pct: Optional[float] = Field(None, ge=0.0, le=100.0)
-    storage_type: Optional[str] = None
-    status: Optional[str] = None
-    notes: Optional[str] = None
-
-
-class BatchCreate(BaseModel):
-    name: str
-    harvest_date: str
-    variety: str = "arka_rakshak"
-    total_crates: int = Field(1, ge=1)
-    initial_kg: float = Field(..., gt=0.0)
-
-
-class SaleCreate(BaseModel):
-    crate_id: str
+class NetReturnCalcRequest(BaseModel):
     batch_id: Optional[str] = None
-    market_or_buyer: str
-    sold_kg: float = Field(..., gt=0.0)
-    price_per_kg_inr: float = Field(..., ge=0.0)
-    transport_cost_inr: float = Field(0.0, ge=0.0)
-    commission_inr: float = Field(0.0, ge=0.0)
-    actual_shelf_life_days: Optional[float] = None
-    actual_spoilage_pct: Optional[float] = None
+    quantity_kg: float = Field(default=100.0, gt=0.0, le=50000.0)
+    grade: str = Field(default="B", pattern=r"^[ABC]$")
+    risk_level: str = Field(default="Medium", pattern=r"^(Low|Medium|High)$")
+    transport_rate_per_km: Optional[float] = Field(default=None, ge=0.0, le=200.0)
+    shared_trips_count: int = Field(default=1, ge=1, le=20)
 
 
-class LossCreate(BaseModel):
-    crate_id: str
-    batch_id: Optional[str] = None
-    spoiled_kg: float = Field(..., gt=0.0)
-    estimated_loss_inr: Optional[float] = None
-    cause: str
-    notes: Optional[str] = None
+# ---- Module 5: SmartLogistics ----
+
+class TransportOptionCreateRequest(BaseModel):
+    vehicle_type: str = Field(..., min_length=2, max_length=80)
+    capacity_kg: float = Field(..., gt=0.0, le=50000.0)
+    rate_per_km_inr: float = Field(..., ge=0.0, le=500.0)
+    flat_fee_inr: float = Field(default=0.0, ge=0.0, le=20000.0)
+    loading_charge_inr: float = Field(default=100.0, ge=0.0, le=10000.0)
+    base_location: str = Field(default="Mysuru", max_length=120)
+    contact: Optional[str] = Field(default=None, max_length=40)
 
 
-class NetReturnRequest(BaseModel):
-    crate_id: Optional[str] = None
-    weight_kg: float = Field(25.0, gt=0.0)
-    grade: str = "B"
-    risk: RiskLevel = RiskLevel.MEDIUM
-    transport_rate_per_km: Optional[float] = None
-    flat_transport_override_inr: Optional[float] = None
-    shared_crates_in_trip: int = Field(1, ge=1)
+class TransportRequestCreate(BaseModel):
+    batch_id: str
+    pickup_location: str = Field(..., min_length=2, max_length=120)
+    destination: str = Field(..., min_length=2, max_length=120)
+    destination_district: str = Field(default="Mysuru", max_length=80)
+    quantity_kg: float = Field(..., gt=0.0, le=50000.0)
+    required_datetime: str
+    window_hours: float = Field(default=4.0, ge=1.0, le=48.0)
+    requirements: Optional[str] = Field(default=None, max_length=300)
+    vehicle_id: Optional[str] = None
+    estimated_distance_km: float = Field(default=15.0, gt=0.0, le=1000.0)
+
+
+class TransportStatusUpdate(BaseModel):
+    status: str = Field(..., pattern=r"^(Requested|Confirmed|In Transit|Delivered)$")
+    notes: Optional[str] = Field(default=None, max_length=300)
+
+
+class CompletedSaleCreate(BaseModel):
+    batch_id: str
+    buyer_or_market: str = Field(..., min_length=2, max_length=150)
+    target_type: str = Field(default="mandi", pattern=r"^(mandi|buyer_offer|direct)$")
+    target_id: Optional[str] = None
+    quantity_kg: float = Field(..., gt=0.0, le=50000.0)
+    price_per_kg_inr: float = Field(..., ge=0.0, le=500.0)
+    transport_cost_inr: float = Field(default=0.0, ge=0.0, le=100000.0)
+    commission_inr: float = Field(default=0.0, ge=0.0, le=100000.0)
+    quality_discount_inr: float = Field(default=0.0, ge=0.0, le=100000.0)
+    delivery_id: Optional[str] = None
+    idempotency_key: Optional[str] = Field(default=None, max_length=80)
 
 
 class AssistantAskRequest(BaseModel):
     question: str = Field(..., min_length=1, max_length=500)
     language: str = "en"
-    crate_id: Optional[str] = None
-
-
-class OutcomeRecordRequest(BaseModel):
-    crate_id: str
-    rec_id: Optional[str] = None
-    farmer_action: str
-    actual_shelf_life_days: float = Field(..., ge=0.0, le=60.0)
-    actual_spoilage_pct: float = Field(..., ge=0.0, le=100.0)
-    actual_price_per_kg: float = Field(..., ge=0.0)
-    actual_transport_inr: float = Field(0.0, ge=0.0)
-    dominant_cause: Optional[str] = None
+    batch_id: Optional[str] = None

@@ -12,8 +12,8 @@ interface Message {
 
 export const FloatingVoiceAssistant: React.FC<{
   language: Language;
-  selectedCrateId?: string | null;
-}> = ({ language, selectedCrateId }) => {
+  selectedBatchId?: string | null;
+}> = ({ language, selectedBatchId }) => {
   const t = useT(language);
   const [open, setOpen] = useState(false);
   const [listening, setListening] = useState(false);
@@ -25,16 +25,16 @@ export const FloatingVoiceAssistant: React.FC<{
       role: 'assistant',
       text:
         language === 'kn'
-          ? 'ನಮಸ್ಕಾರ! ನಿಮ್ಮ ಟೊಮೆಟೊ ಕ್ರೇಟ್ ಮತ್ತು ಮಾರುಕಟ್ಟೆ ಲಾಭದ ಬಗ್ಗೆ ಕೇಳಿ.'
+          ? 'ನಮಸ್ಕಾರ! ನಿಮ್ಮ ಟೊಮೆಟೊ ಬ್ಯಾಚ್, ಸೆನ್ಸರ್ ಮತ್ತು ಮಂಡಿ ಲಾಭದ ಬಗ್ಗೆ ಕೇಳಿ.'
           : language === 'hi'
-          ? 'नमस्ते! अपने टमाटर क्रेट और मंडी मुनाफे के बारे में पूछें।'
-          : 'Namaste! Ask me which crate to sell first, best market profit, or storage actions.',
+          ? 'नमस्ते! अपने टमाटर बैच, सेंसर और मंडी मुनाफे के बारे में पूछें।'
+          : 'Namaste! Ask me which batch to sell first, sensor status, best market return, or deliveries.',
       suggestions:
         language === 'kn'
-          ? ['ಯಾವ ಕ್ರೇಟ್ ಮೊದಲು ಮಾರಬೇಕು?', 'ಯಾವ ಮಾರುಕಟ್ಟೆಯಲ್ಲಿ ಹೆಚ್ಚು ಲಾಭ ಸಿಗುತ್ತದೆ?', 'ಈಗ ನಾನು ಏನು ಮಾಡಬೇಕು?']
+          ? ['ಯಾವ ಬ್ಯಾಚ್ ಮೊದಲು ಮಾರಬೇಕು?', 'ಯಾವ ಮಾರುಕಟ್ಟೆಯಲ್ಲಿ ಹೆಚ್ಚು ನಿವ್ವಳ ಲಾಭ ಸಿಗುತ್ತದೆ?', 'ಶೇಖರಣಾ ಸೆನ್ಸರ್ ಸ್ಥಿತಿ ಏನು?']
           : language === 'hi'
-          ? ['कौन सा क्रेट पहले बेचना चाहिए?', 'किस मंडी में ज्यादा मुनाफा मिलेगा?', 'अभी मुझे क्या करना चाहिए?']
-          : ['Which crate should I sell first?', 'Which market gives more profit?', 'What should I do now?']
+          ? ['कौन सा बैच पहले बेचना चाहिए?', 'किस मंडी में सबसे ज्यादा शुद्ध मुनाफा मिलेगा?', 'स्टोरेज सेंसर की स्थिति क्या है?']
+          : ['Which batch should I sell first?', 'Which market gives the best net return?', 'What is the storage sensor status?']
     }
   ]);
 
@@ -42,9 +42,7 @@ export const FloatingVoiceAssistant: React.FC<{
 
   useEffect(() => {
     const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SR) {
-      setSpeechSupported(false);
-    }
+    if (!SR) setSpeechSupported(false);
   }, []);
 
   const speakText = (text: string) => {
@@ -72,25 +70,18 @@ export const FloatingVoiceAssistant: React.FC<{
         body: JSON.stringify({
           question: trimmed,
           language,
-          crate_id: selectedCrateId || undefined
+          batch_id: selectedBatchId || undefined
         })
       });
       setMessages((prev) => [
         ...prev,
-        {
-          role: 'assistant',
-          text: res.reply,
-          suggestions: res.suggested_questions
-        }
+        { role: 'assistant', text: res.reply, suggestions: res.suggested_questions }
       ]);
       speakText(res.reply);
     } catch (e: any) {
       setMessages((prev) => [
         ...prev,
-        {
-          role: 'assistant',
-          text: `Offline or API unreachable: ${e?.message || 'Try again when connected.'}`
-        }
+        { role: 'assistant', text: `Offline or API unreachable: ${e?.message || 'Try again when connected.'}` }
       ]);
     } finally {
       setLoading(false);
@@ -116,13 +107,9 @@ export const FloatingVoiceAssistant: React.FC<{
       rec.onresult = (event: any) => {
         const transcript = event.results?.[0]?.[0]?.transcript || '';
         setListening(false);
-        if (transcript) {
-          askQuestion(transcript);
-        }
+        if (transcript) askQuestion(transcript);
       };
-      rec.onerror = () => {
-        setListening(false);
-      };
+      rec.onerror = () => setListening(false);
       rec.onend = () => setListening(false);
       recognitionRef.current = rec;
       setListening(true);
@@ -150,8 +137,8 @@ export const FloatingVoiceAssistant: React.FC<{
               <Sparkles className="w-5 h-5" />
               <div>
                 <div className="font-extrabold text-sm">{t.voiceTitle}</div>
-                <div className="text-[11px] text-tomato-100">
-                  {SPEECH_LOCALES[language]} · Grounded in live crate data
+                <div className="text-[11px] text-emerald-200">
+                  {SPEECH_LOCALES[language]} · Connected to all 5 modules
                 </div>
               </div>
             </div>
@@ -166,15 +153,15 @@ export const FloatingVoiceAssistant: React.FC<{
                 <div
                   className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed ${
                     m.role === 'user'
-                      ? 'bg-tomato-600 text-white rounded-br-sm'
-                      : 'bg-white text-stone-900 border border-stone-200 rounded-bl-sm shadow-sm'
+                      ? 'bg-[#1B9A46] text-white rounded-br-sm'
+                      : 'bg-white text-[#14291D] border border-[#E5E7EB] rounded-bl-sm shadow-sm'
                   }`}
                 >
                   <div>{m.text}</div>
                   {m.role === 'assistant' && (
                     <button
                       onClick={() => speakText(m.text)}
-                      className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-bold text-tomato-700 hover:underline"
+                      className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-bold text-[#1B9A46] hover:underline"
                     >
                       <Volume2 className="w-3.5 h-3.5" /> Listen
                     </button>
@@ -186,7 +173,7 @@ export const FloatingVoiceAssistant: React.FC<{
                       <button
                         key={s}
                         onClick={() => askQuestion(s)}
-                        className="text-xs px-2.5 py-1.5 rounded-full bg-leaf-50 text-leaf-700 border border-leaf-500/30 font-semibold hover:bg-leaf-100 text-left"
+                        className="text-xs px-2.5 py-1.5 rounded-full bg-[#F4F9F5] text-[#14291D] border border-[#1B9A46]/30 font-semibold hover:bg-emerald-100 text-left"
                       >
                         {s}
                       </button>
@@ -195,17 +182,17 @@ export const FloatingVoiceAssistant: React.FC<{
                 )}
               </div>
             ))}
-            {loading && <div className="text-xs text-stone-500 px-2">Thinking from crate data...</div>}
+            {loading && <div className="text-xs text-[#64748B] px-2">Thinking from platform data...</div>}
           </div>
 
-          <div className="p-3 bg-white border-t border-stone-200 space-y-2">
+          <div className="p-3 bg-white border-t border-[#E5E7EB] space-y-2">
             {speechSupported ? (
               <button
                 onClick={toggleMic}
                 className={`w-full py-3 rounded-xl font-extrabold text-sm flex items-center justify-center gap-2 tap-target transition ${
                   listening
                     ? 'bg-red-600 text-white animate-pulse'
-                    : 'bg-leaf-600 hover:bg-leaf-700 text-white'
+                    : 'bg-[#1B9A46] hover:bg-[#158039] text-white'
                 }`}
               >
                 {listening ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
@@ -229,12 +216,12 @@ export const FloatingVoiceAssistant: React.FC<{
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 placeholder={t.askPlaceholder}
-                className="flex-1 rounded-xl border border-stone-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-tomato-500"
+                className="flex-1 rounded-xl border border-[#E5E7EB] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1B9A46]"
               />
               <button
                 type="submit"
                 disabled={loading}
-                className="px-3.5 py-2 rounded-xl bg-tomato-600 hover:bg-tomato-700 text-white font-bold tap-target"
+                className="px-3.5 py-2 rounded-xl bg-[#14291D] hover:bg-black text-white font-bold tap-target"
               >
                 <Send className="w-4 h-4" />
               </button>

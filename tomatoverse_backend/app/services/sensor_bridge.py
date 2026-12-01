@@ -6,10 +6,10 @@ from typing import Any, Dict, Optional
 import httpx
 
 from app.core.config import settings
-from app.db.store import get_store
+from app.db.database import get_db
 from app.schemas.models import ReadingIngest, SourceBadge
 from app.services.events import event_bus
-from app.services.ingestion import process_reading_ingest
+from app.services.sensor_ingestion import ingest_sensor_reading
 
 
 class ExistingSensorBridgeState:
@@ -26,14 +26,8 @@ bridge_state = ExistingSensorBridgeState()
 
 def normalize_existing_node_payload(raw: Dict[str, Any]) -> Optional[ReadingIngest]:
     """
-    Maps telemetry from the untouched existing Agriverse360/RootPulse Node sensor server (:5001)
-    into TomatoVerse ReadingIngest WITHOUT altering the existing ESP32 or Node sensor code.
-
-    - temperature -> temperature_c
-    - humidity -> humidity_pct
-    - ldrPct -> light_pct (used for sunlight exposure check)
-    - soilPct -> moisture_pct (isolated as Soil / Environment Moisture - pre-harvest, optional)
-    - weight_kg -> ONLY set if actually sent; NEVER fabricated from soil/compaction!
+    Read-only adapter for the untouched existing Node sensor server (:5001).
+    Never fabricates weight_kg from soilPct.
     """
     if not raw:
         return None
@@ -41,9 +35,7 @@ def normalize_existing_node_payload(raw: Dict[str, Any]) -> Optional[ReadingInge
     if not isinstance(telem, dict):
         return None
 
-    # Ignore Node server's static initial_default placeholder unless real MQTT/ESP32 data arrived
-    src = raw.get("source")
-    if src == "initial_default":
+    if raw.get("source") == "initial_default":
         return None
 
     temp = telem.get("temperature")
@@ -91,11 +83,10 @@ async def poll_existing_sensor_bridge_once() -> Optional[Dict[str, Any]]:
                 return None
             bridge_state.last_source_ts = ts_marker
 
-            store = get_store()
-            # Route to registered device owner or demo-farmer-mysuru if device is linked
-            dev = store.get("devices", ingest_model.device_id)
+            db = get_db()
+            dev = db.query_one("SELECT * FROM devices WHERE device_id = ?", (ingest_model.device_id,))
             target_uid = dev["uid"] if dev else "demo-farmer-mysuru"
-            result = process_reading_ingest(ingest_model, uid=target_uid, device=dev, store=store)
+            result = ingest_sensor_reading(ingest_model, uid=target_uid, device=dev, db=db)
             await event_bus.publish(target_uid, "reading", result["reading"])
             return result
     except Exception as exc:

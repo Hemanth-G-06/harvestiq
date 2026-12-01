@@ -37,8 +37,8 @@ export async function apiFetch<T = any>(
 ): Promise<T> {
   const token = getStoredToken();
   const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    ...(options.headers as Record<string, string> || {})
+    ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
+    ...((options.headers as Record<string, string>) || {})
   };
   if (token) headers['Authorization'] = `Bearer ${token}`;
 
@@ -46,10 +46,16 @@ export async function apiFetch<T = any>(
     const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
     if (!res.ok) {
       const errBody = await res.json().catch(() => ({}));
-      throw new Error(errBody.detail || `Request failed (${res.status})`);
+      const msg =
+        typeof errBody.detail === 'string'
+          ? errBody.detail
+          : errBody.error || `Request failed (${res.status})`;
+      throw new Error(msg);
     }
     const contentType = res.headers.get('content-type') || '';
-    const data = contentType.includes('text/csv') ? ((await res.text()) as unknown as T) : ((await res.json()) as T);
+    const data = contentType.includes('text/csv')
+      ? ((await res.text()) as unknown as T)
+      : ((await res.json()) as T);
     if (cacheKey && (!options.method || options.method === 'GET')) {
       setCachedData(cacheKey, data);
     }

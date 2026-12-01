@@ -10,105 +10,132 @@ export interface UserProfile {
   village: string;
   district: string;
   language: Language;
-  role: 'farmer' | 'admin';
+  role: 'farmer' | 'buyer' | 'admin';
   default_market_id: string;
   moisture_sensor_type: 'unconfigured' | 'soil_preharvest' | 'crate_surface_humidity' | 'none';
   moisture_prompt_answered: boolean;
   onboarding_complete: boolean;
   transport_rate_override_inr_km?: number | null;
-  simulator_enabled?: boolean;
+}
+
+export interface BatchRecord {
+  batch_id: string;
+  uid: string;
+  batch_name: string;
+  variety: string;
+  harvest_date: string;
+  quantity_crates: number;
+  initial_weight_kg: number;
+  remaining_weight_kg: number;
+  sold_weight_kg: number;
+  spoiled_weight_kg: number;
+  location: string;
+  ripeness_stage: string;
+  grade: 'A' | 'B' | 'C';
+  grade_source: SourceBadgeType | string;
+  defect_pct: number;
+  cv_confidence?: number | null;
+  cv_summary?: string | null;
+  storage_type: string;
+  status: 'active' | 'partial' | 'sold' | 'archived';
+  notes?: string | null;
+  is_sample: boolean;
+  created_at: string;
+  updated_at: string;
+  qr?: { qr_id: string; payload_url: string; svg_data?: string } | null;
+  latest_image?: any;
+}
+
+export interface FreshGuardAssessment {
+  assessment_id: string;
+  batch_id: string;
+  batch_name: string;
+  risk_level: 'Low' | 'Medium' | 'High';
+  days_left_min: number;
+  days_left_max: number;
+  days_left_range_label: string;
+  days_left_source: SourceBadgeType;
+  confidence: 'Low' | 'Medium' | 'High';
+  weighted_temp_c?: number | null;
+  weighted_humidity_pct?: number | null;
+  latest_temp_c?: number | null;
+  latest_humidity_pct?: number | null;
+  latest_hx711_weight_kg?: number | null;
+  weight_loss_pct: number;
+  latest_moisture_pct?: number | null;
+  moisture_label: string;
+  moisture_used_in_freshness: boolean;
+  moisture_note?: string | null;
+  telemetry_source: SourceBadgeType | string;
+  connection_status: string;
+  status_message: string;
+  last_received_at?: string | null;
+  linked_device?: any;
+  factors: string[];
+  storage_actions: Array<{ action: string; reason: string }>;
+  alerts_triggered: any[];
+  rule_source: string;
+  assessed_at: string;
 }
 
 export interface MarketNetReturn {
-  market_id: string;
-  market_name: string;
+  market_id?: string;
+  market_name?: string;
+  target_type: string;
+  target_id: string;
+  name: string;
   district: string;
   distance_km: number;
+  capacity_kg: number;
   grade: string;
-  weight_kg: number;
-  shared_crates_in_trip: number;
-  gross_price_per_kg: number;
+  quantity_kg: number;
+  selling_price_per_kg: number;
   gross_total_inr: number;
-  quality_discount_pct: number;
-  quality_discount_per_kg: number;
-  quality_discount_total_inr: number;
+  transport_cost_inr: number;
   transport_per_kg: number;
-  transport_total_inr: number;
   commission_pct: number;
+  commission_inr: number;
   commission_per_kg: number;
-  commission_total_inr: number;
-  net_return_per_kg: number;
+  quality_discount_pct: number;
+  quality_discount_inr: number;
+  quality_discount_per_kg: number;
   net_return_total_inr: number;
+  net_return_per_kg: number;
   price_source: SourceBadgeType;
   calculation_source: SourceBadgeType;
-  waterfall: Array<{ step: string; per_kg: number; total_inr: number }>;
+  breakdown: Array<{ step: string; per_kg: number; total_inr: number }>;
+  waterfall?: Array<{ step: string; per_kg: number; total_inr: number }>;
 }
 
-export interface CrateBoardItem {
-  crate_id: string;
+export interface OptimizerRecommendation {
   rec_id: string;
-  label: string;
+  batch_id: string;
+  batch_name: string;
   variety: string;
-  ripeness_stage: string;
-  harvest_date: string;
-  device_id?: string | null;
-  farmer_damage_pct: number;
-  qr_payload?: string;
-  shelf_life_min_days: number;
-  shelf_life_max_days: number;
-  shelf_life_label: string;
-  shelf_life_source: SourceBadgeType;
-  risk: 'Low' | 'Medium' | 'High';
+  grade: string;
+  remaining_weight_kg: number;
+  category: 'SELL FIRST' | 'SELL SOON' | 'HOLD';
+  when_to_sell: string;
+  risk_level: 'Low' | 'Medium' | 'High';
+  days_left_range_label: string;
   confidence: 'Low' | 'Medium' | 'High';
-  category: 'SELL_FIRST' | 'SELL_SOON' | 'HOLD';
-  estimated_grade: 'A' | 'B' | 'C';
-  weight_kg: number;
-  weight_source: SourceBadgeType;
-  weight_loss_pct: number;
-  latest_temperature_c?: number | null;
-  latest_humidity_pct?: number | null;
-  telemetry_source: SourceBadgeType;
-  last_updated?: string;
-  factors: string[];
-  why_summary: string;
-  rule_source: string;
-  best_market?: MarketNetReturn;
-  rescue_recommended: boolean;
-}
-
-export interface StorageAction {
-  action_id: string;
-  crate_id: string;
-  rule_key: string;
-  priority: number;
-  title: string;
-  instructions: string;
-  status: 'pending' | 'done_verifying' | 'worked' | 'not_yet';
-  baseline_temp?: number | null;
-  baseline_humidity?: number | null;
-  verified_temp?: number | null;
-  verified_humidity?: number | null;
-  verification_message?: string | null;
-}
-
-export interface RescueBuyer {
-  buyer_id: string;
-  name: string;
-  category: string;
-  category_label: string;
-  district: string;
-  distance_km: number;
-  travel_time_mins: number;
-  accepted_qualities: string[];
-  quality_match: boolean;
-  price_band_min_inr: number;
-  price_band_max_inr: number;
-  estimated_transport_inr: number;
-  estimated_net_total_inr: number;
   urgency_score: number;
-  phone: string;
-  call_link: string;
-  whatsapp_link: string;
-  notes: string;
+  net_return_score: number;
+  total_score: number;
+  best_market_or_buyer: string;
+  best_target_type: string;
+  best_target_id: string;
+  expected_net_inr: number;
+  expected_net_per_kg: number;
+  baseline_nearest_inr: number;
+  extra_vs_baseline_inr: number;
+  split_plan: any[];
+  why: string[];
+  calculation: {
+    inputs: Record<string, any>;
+    formula_steps: string[];
+  };
   source: SourceBadgeType;
+  price_source: SourceBadgeType;
+  created_at: string;
 }

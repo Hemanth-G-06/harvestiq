@@ -2,7 +2,8 @@ import React from 'react';
 import { AlertTriangle, CheckCircle2, Clock } from 'lucide-react';
 
 export const CategoryBadge: React.FC<{ category: string; label?: string }> = ({ category, label }) => {
-  if (category === 'SELL_FIRST') {
+  const normalized = category.replace('_', ' ');
+  if (normalized === 'SELL FIRST') {
     return (
       <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold bg-red-600 text-white shadow-sm">
         <AlertTriangle className="w-3.5 h-3.5" />
@@ -10,7 +11,7 @@ export const CategoryBadge: React.FC<{ category: string; label?: string }> = ({ 
       </span>
     );
   }
-  if (category === 'SELL_SOON') {
+  if (normalized === 'SELL SOON') {
     return (
       <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold bg-amber-500 text-stone-950 shadow-sm">
         <Clock className="w-3.5 h-3.5" />

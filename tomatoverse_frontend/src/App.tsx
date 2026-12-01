@@ -1,12 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   LayoutGrid,
+  Camera,
   Radio,
   TrendingUp,
-  GitFork,
-  LifeBuoy,
-  Archive,
-  BarChart3,
+  Sparkles,
+  Truck,
   Settings as SettingsIcon,
   LogOut,
   WifiOff,
@@ -18,56 +17,46 @@ import {
 } from 'lucide-react';
 import { apiFetch, getStoredToken, setStoredToken } from './lib/api';
 import { useT } from './i18n';
-import type { CrateBoardItem, Language, UserProfile } from './lib/types';
+import type { Language, UserProfile } from './lib/types';
 import { useLiveStream } from './hooks/useLiveStream';
 import { LoginOnboarding } from './pages/LoginOnboarding';
-import { HomeSellFirstBoard } from './pages/HomeSellFirstBoard';
-import { LiveSensorsPage } from './pages/LiveSensorsPage';
-import { CrateDetail } from './pages/CrateDetail';
-import { MarketsCalculator } from './pages/MarketsCalculator';
-import { SplitSalePlan } from './pages/SplitSalePlan';
-import { RescueMode } from './pages/RescueMode';
-import { InventoryLosses } from './pages/InventoryLosses';
-import { AnalyticsLearning } from './pages/AnalyticsLearning';
-import { SettingsAdmin } from './pages/SettingsAdmin';
+import { DashboardPage, type NavTab } from './pages/DashboardPage';
+import { HarvestVisionPage } from './pages/HarvestVisionPage';
+import { FreshGuardPage } from './pages/FreshGuardPage';
+import { MandiConnectPage } from './pages/MandiConnectPage';
+import { HarvestOptimizerPage } from './pages/HarvestOptimizerPage';
+import { SmartLogisticsPage } from './pages/SmartLogisticsPage';
+import { SettingsPage } from './pages/SettingsPage';
 import { MoistureTypeModal } from './components/MoistureTypeModal';
 import { FloatingVoiceAssistant } from './components/FloatingVoiceAssistant';
-
-type Tab = 'home' | 'sensors' | 'crate' | 'markets' | 'split' | 'rescue' | 'inventory' | 'analytics' | 'settings';
 
 export function App() {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
   const [language, setLanguage] = useState<Language>('en');
-  const [tab, setTab] = useState<Tab>('home');
+  const [tab, setTab] = useState<NavTab>('dashboard');
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [selectedCrateId, setSelectedCrateId] = useState<string | null>(null);
-  const [rescueCrateId, setRescueCrateId] = useState<string | null>(null);
-  const [board, setBoard] = useState<CrateBoardItem[]>([]);
-  const [alerts, setAlerts] = useState<any[]>([]);
-  const [bridgeStatus, setBridgeStatus] = useState<any>(null);
+  const [selectedBatchId, setSelectedBatchId] = useState<string | null>(null);
+  const [refreshTick, setRefreshTick] = useState(0);
   const [lastRefreshed, setLastRefreshed] = useState<string>(new Date().toLocaleTimeString());
 
   const t = useT(language);
 
-  const loadDashboard = useCallback(async () => {
-    if (!getStoredToken()) return;
-    try {
-      const [bRes, aRes, sRes] = await Promise.all([
-        apiFetch('/recommendations/sell-first', {}, 'sell_first_board'),
-        apiFetch('/alerts', {}, 'alerts_list'),
-        apiFetch('/sensor-bridge/status', {}, 'bridge_status')
-      ]);
-      setBoard(bRes.board || []);
-      setAlerts(aRes.alerts || []);
-      setBridgeStatus(sRes);
-      setLastRefreshed(new Date().toLocaleTimeString());
-    } catch {
-      // fallback to localStorage cache
-    }
+  const triggerRefresh = useCallback(() => {
+    setRefreshTick((n) => n + 1);
+    setLastRefreshed(new Date().toLocaleTimeString());
   }, []);
 
-  const { existingBridgePacket, offlineMode } = useLiveStream(loadDashboard);
+  const { existingBridgePacket, offlineMode } = useLiveStream(triggerRefresh);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const qrBatch = params.get('batch');
+    if (qrBatch) {
+      setSelectedBatchId(qrBatch);
+      setTab('harvestvision');
+    }
+  }, []);
 
   useEffect(() => {
     const token = getStoredToken();
@@ -77,12 +66,6 @@ export function App() {
     }
     apiFetch<UserProfile>('/me', {}, 'user_profile')
       .then((u) => {
-        // Strictly block demo-account auto-entry if user wants real account gate
-        if (u.uid === 'demo-farmer-mysuru' || u.uid === 'admin-tomatoverse') {
-          setStoredToken(null);
-          setUser(null);
-          return;
-        }
         setUser(u);
         if (u.language === 'kn' || u.language === 'hi' || u.language === 'en') {
           setLanguage(u.language);
@@ -91,10 +74,6 @@ export function App() {
       .catch(() => setStoredToken(null))
       .finally(() => setAuthChecked(true));
   }, []);
-
-  useEffect(() => {
-    if (user) loadDashboard();
-  }, [user, loadDashboard]);
 
   const handleLanguageChange = async (next: Language) => {
     setLanguage(next);
@@ -114,7 +93,6 @@ export function App() {
   const logout = () => {
     setStoredToken(null);
     setUser(null);
-    setBoard([]);
     setDrawerOpen(false);
   };
 
@@ -126,7 +104,6 @@ export function App() {
     );
   }
 
-  // Strict authentication gate: never enter the portal without signing in / registering
   if (!user) {
     return (
       <LoginOnboarding
@@ -142,70 +119,64 @@ export function App() {
     );
   }
 
-  const navItems: Array<{ id: Tab; label: string; desc: string; icon: React.ReactNode }> = [
-    { id: 'home', label: t.sellFirstBoard, desc: 'Sell-First crate priority & KPIs', icon: <LayoutGrid className="w-5 h-5" /> },
-    { id: 'sensors', label: (t as any).liveSensors || 'Live Sensors', desc: 'ESP32 hardware bridge & telemetry', icon: <Radio className="w-5 h-5" /> },
-    { id: 'markets', label: t.markets, desc: 'Net profit & waterfall breakdown', icon: <TrendingUp className="w-5 h-5" /> },
-    { id: 'split', label: t.splitSale, desc: 'Shared-truck multi-mandi planner', icon: <GitFork className="w-5 h-5" /> },
-    { id: 'rescue', label: t.rescue, desc: 'Urgent alternative buyer matching', icon: <LifeBuoy className="w-5 h-5" /> },
-    { id: 'inventory', label: t.inventory, desc: 'Batches, sales, losses & CSV', icon: <Archive className="w-5 h-5" /> },
-    { id: 'analytics', label: t.analytics, desc: 'Loss insights & outcome learning', icon: <BarChart3 className="w-5 h-5" /> },
-    { id: 'settings', label: t.settings, desc: 'Sensors, moisture type & account', icon: <SettingsIcon className="w-5 h-5" /> }
+  const navItems: Array<{ id: NavTab; label: string; desc: string; icon: React.ReactNode }> = [
+    { id: 'dashboard', label: 'Dashboard', desc: '5-module farm overview & KPIs', icon: <LayoutGrid className="w-5 h-5" /> },
+    { id: 'harvestvision', label: 'HarvestVision', desc: 'Batch registry, CV quality & QR', icon: <Camera className="w-5 h-5" /> },
+    { id: 'freshguard', label: 'FreshGuard', desc: 'Storage sensors, alerts & risk', icon: <Radio className="w-5 h-5" /> },
+    { id: 'mandiconnect', label: 'MandiConnect', desc: 'Prices, buyers, offers & net return', icon: <TrendingUp className="w-5 h-5" /> },
+    { id: 'harvestoptimizer', label: 'HarvestOptimizer', desc: 'Sell-first ranking & split-sale', icon: <Sparkles className="w-5 h-5" /> },
+    { id: 'smartlogistics', label: 'SmartLogistics', desc: 'Transport, shared trips & sales', icon: <Truck className="w-5 h-5" /> },
+    { id: 'settings', label: 'Settings', desc: 'Sensors, rules & admin Test Mode', icon: <SettingsIcon className="w-5 h-5" /> }
   ];
 
-  const moduleMeta: Record<Tab, { title: string; subtitle: string; crumb: string }> = {
-    home: {
-      title: 'Post-Harvest Farmer Dashboard',
-      subtitle: 'Prioritize which crates to sell first, compare net mandi returns, and monitor storage health.',
-      crumb: t.sellFirstBoard
+  const moduleMeta: Record<NavTab, { title: string; subtitle: string; crumb: string }> = {
+    dashboard: {
+      title: 'Post-Harvest Intelligence Dashboard',
+      subtitle: 'Unified summary of HarvestVision batches, FreshGuard storage, MandiConnect returns, HarvestOptimizer, and SmartLogistics.',
+      crumb: 'Dashboard'
     },
-    sensors: {
-      title: 'Live Crate & Storage Sensors',
-      subtitle: 'Real-time ESP32 temperature, humidity, sunlight exposure, and isolated pre-harvest moisture.',
-      crumb: (t as any).liveSensors || 'Live Sensors'
+    harvestvision: {
+      title: 'HarvestVision — Batch Registration, Quality & QR',
+      subtitle: 'Register tomato batches (TV-YYYYMMDD-XXXX), run classical HSV computer vision grading, and scan/print QR labels.',
+      crumb: 'HarvestVision'
     },
-    crate: {
-      title: 'Crate Health & Storage Advisor',
-      subtitle: 'Detailed exposure timeline, manual entry, and verified smallholder cooling/sorting actions.',
-      crumb: 'Crate Detail'
+    freshguard: {
+      title: 'FreshGuard — Storage Monitoring & Freshness Risk',
+      subtitle: 'Read-only ESP32 telemetry consumer, device-to-batch mapping, configurable alerts, and explainable shelf-life risk.',
+      crumb: 'FreshGuard'
     },
-    markets: {
-      title: 'Multi-Market Net Profit Calculator',
-      subtitle: 'Net return after transport, commission, and quality discount across regional mandis.',
-      crumb: t.markets
+    mandiconnect: {
+      title: 'MandiConnect — Prices, Buyers, Offers & Net Return',
+      subtitle: 'Compare Karnataka mandi prices and direct buyer offers after transport, commission, and quality discounts.',
+      crumb: 'MandiConnect'
     },
-    split: {
-      title: 'Dynamic Split-Sale Plan',
-      subtitle: 'Maximize total farm net profit using deadline-aware shared vehicle routing.',
-      crumb: t.splitSale
+    harvestoptimizer: {
+      title: 'HarvestOptimizer — Sell-First & Split-Sale Engine',
+      subtitle: 'Transparent rule-based ranking and split-sale suggestions with auditable Why? and calculation breakdowns.',
+      crumb: 'HarvestOptimizer'
     },
-    rescue: {
-      title: 'Smart Rescue Mode',
-      subtitle: 'Urgent buyer directory and sorting plans to prevent zero-value tomato dumping.',
-      crumb: t.rescue
-    },
-    inventory: {
-      title: 'Smart Inventory & Loss Ledger',
-      subtitle: 'Track harvested batches, realized sales, spoilage records, and CSV exports.',
-      crumb: t.inventory
-    },
-    analytics: {
-      title: 'Analytics & Outcome Learning',
-      subtitle: 'Monthly loss patterns, prediction accuracy, and evidence-gated rule calibration.',
-      crumb: t.analytics
+    smartlogistics: {
+      title: 'SmartLogistics — Transport, Shared Deliveries & Sales',
+      subtitle: 'Book transport, match shared deliveries, track delivery transitions, and record sales with atomic inventory updates.',
+      crumb: 'SmartLogistics'
     },
     settings: {
-      title: 'Farm, Sensor & Account Settings',
-      subtitle: 'Configure language, moisture sensor type, device calibration offsets, and simulator.',
-      crumb: t.settings
+      title: 'Settings & Admin Controls',
+      subtitle: 'Configure language, moisture sensor isolation, editable scoring rules, and Admin TEST MODE.',
+      crumb: 'Settings'
     }
   };
 
   const activeMeta = moduleMeta[tab];
 
-  const selectTab = (next: Tab) => {
+  const selectTab = (next: NavTab) => {
     setTab(next);
     setDrawerOpen(false);
+  };
+
+  const openBatchInHarvestVision = (batchId: string) => {
+    setSelectedBatchId(batchId);
+    setTab('harvestvision');
   };
 
   return (
@@ -213,8 +184,7 @@ export function App() {
       {/* 1. Top Navigation Bar (Header) */}
       <header className="sticky top-0 z-30 bg-white border-b border-[#E5E7EB] no-print">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-          {/* Top-Left: Project Logo & Brand Title */}
-          <button onClick={() => selectTab('home')} className="flex items-center gap-2.5 text-left">
+          <button onClick={() => selectTab('dashboard')} className="flex items-center gap-2.5 text-left">
             <img src="/tomato-icon.svg" alt="TOMATOVERSE" className="w-9 h-9" />
             <div>
               <div className="font-bold text-base sm:text-lg text-[#14291D] leading-none">{t.appName}</div>
@@ -224,7 +194,6 @@ export function App() {
             </div>
           </button>
 
-          {/* Top-Right: Solid Green Primary Profile Pill + Hamburger Menu Icon */}
           <div className="flex items-center gap-2.5">
             <button
               onClick={() => selectTab('settings')}
@@ -265,14 +234,13 @@ export function App() {
           }`}
         >
           <div className="flex flex-col h-full overflow-hidden">
-            {/* Drawer Header */}
             <div className="px-5 py-4 border-b border-[#E5E7EB] bg-[#F4F9F5] flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <img src="/tomato-icon.svg" alt="TOMATOVERSE" className="w-7 h-7" />
                 <div>
                   <div className="font-bold text-sm text-[#14291D]">Navigation</div>
                   <div className="text-[11px] text-[#64748B]">
-                    {user.village}, {user.district}
+                    {user.village}, {user.district} ({user.role})
                   </div>
                 </div>
               </div>
@@ -285,18 +253,15 @@ export function App() {
               </button>
             </div>
 
-            {/* Module List */}
             <nav className="flex-1 overflow-y-auto p-3 space-y-1">
               {navItems.map((item) => {
-                const isActive = tab === item.id || (tab === 'crate' && item.id === 'home');
+                const isActive = tab === item.id;
                 return (
                   <button
                     key={item.id}
                     onClick={() => selectTab(item.id)}
                     className={`w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-left transition ${
-                      isActive
-                        ? 'bg-[#1B9A46] text-white shadow-sm'
-                        : 'text-[#14291D] hover:bg-[#F4F9F5]'
+                      isActive ? 'bg-[#1B9A46] text-white shadow-sm' : 'text-[#14291D] hover:bg-[#F4F9F5]'
                     }`}
                   >
                     <span className={isActive ? 'text-white' : 'text-[#1B9A46]'}>{item.icon}</span>
@@ -311,7 +276,6 @@ export function App() {
               })}
             </nav>
 
-            {/* Drawer Footer: Language & Logout */}
             <div className="p-4 border-t border-[#E5E7EB] bg-[#F4F9F5] space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-[#64748B] flex items-center gap-1.5">
@@ -339,23 +303,17 @@ export function App() {
         </aside>
       </div>
 
-      {/* 2. Hero & Context Header Section (#F4F9F5 light mint tint) */}
-      <section className="bg-[#F4F9F5] border-b border-[#E5E7EB]">
+      {/* 2. Hero & Context Header Section */}
+      <section className="bg-[#F4F9F5] border-b border-[#E5E7EB] no-print">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-7 space-y-3">
-          {/* Breadcrumbs */}
           <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs font-medium text-[#64748B]">
-            <button onClick={() => selectTab('home')} className="hover:text-[#1B9A46]">
+            <button onClick={() => selectTab('dashboard')} className="hover:text-[#1B9A46]">
               Home
-            </button>
-            <ChevronRight className="w-3.5 h-3.5" />
-            <button onClick={() => selectTab('home')} className="hover:text-[#1B9A46]">
-              Dashboard
             </button>
             <ChevronRight className="w-3.5 h-3.5" />
             <span className="text-[#14291D] font-semibold">{activeMeta.crumb}</span>
           </nav>
 
-          {/* Status Pill Badge with Green Dot */}
           <div>
             <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-[#E5E7EB] text-xs font-semibold text-[#14291D] shadow-sm">
               <span className="w-2 h-2 rounded-full bg-[#1B9A46] animate-pulse" />
@@ -365,13 +323,12 @@ export function App() {
             </span>
           </div>
 
-          {/* Heading, Subtitle & Subtle Metadata */}
           <div className="space-y-1">
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#14291D]">{activeMeta.title}</h1>
             <p className="text-sm text-[#64748B] max-w-3xl">{activeMeta.subtitle}</p>
             <p className="text-xs text-[#64748B] pt-0.5">
-              Account: <span className="font-semibold text-[#14291D]">{user.name}</span> · Location:{' '}
-              {user.village}, {user.district} · Active Crates: {board.length}
+              Account: <span className="font-semibold text-[#14291D]">{user.name}</span> ({user.role}) · Location:{' '}
+              {user.village}, {user.district}
             </p>
           </div>
         </div>
@@ -379,73 +336,46 @@ export function App() {
 
       {/* 3. White Lower Workspace Container */}
       <main className="flex-1 bg-white">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-24">
-          {tab === 'home' && (
-            <HomeSellFirstBoard
-              board={board}
-              alerts={alerts}
-              bridgePacket={existingBridgePacket}
-              bridgeStatus={bridgeStatus}
+        <div key={refreshTick} className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-24">
+          {tab === 'dashboard' && (
+            <DashboardPage
               user={user}
-              language={language}
-              onRefresh={loadDashboard}
-              onSelectCrate={(cid) => {
-                setSelectedCrateId(cid);
-                setTab('crate');
-              }}
-              onOpenRescue={(cid) => {
-                setRescueCrateId(cid);
-                setTab('rescue');
-              }}
-              onOpenSensors={() => selectTab('sensors')}
-              onOpenSplitSale={() => selectTab('split')}
-              onOpenMarkets={() => selectTab('markets')}
+              bridgePacket={existingBridgePacket}
+              onNavigate={selectTab}
+              onOpenBatch={openBatchInHarvestVision}
             />
           )}
-
-          {tab === 'sensors' && (
-            <LiveSensorsPage
-              board={board}
-              bridgePacket={existingBridgePacket}
-              bridgeStatus={bridgeStatus}
+          {tab === 'harvestvision' && (
+            <HarvestVisionPage
               user={user}
-              language={language}
-              onRefresh={loadDashboard}
+              initialBatchId={selectedBatchId}
+              onSelectBatchId={setSelectedBatchId}
+            />
+          )}
+          {tab === 'freshguard' && (
+            <FreshGuardPage
+              user={user}
+              bridgePacket={existingBridgePacket}
               onOpenSettings={() => selectTab('settings')}
             />
           )}
-
-          {tab === 'crate' && selectedCrateId && (
-            <CrateDetail
-              crateId={selectedCrateId}
-              onBack={() => selectTab('home')}
-              onOpenRescue={(cid) => {
-                setRescueCrateId(cid);
-                setTab('rescue');
-              }}
-              onRefreshParent={loadDashboard}
-            />
-          )}
-
-          {tab === 'markets' && <MarketsCalculator board={board} />}
-          {tab === 'split' && <SplitSalePlan />}
-          {tab === 'rescue' && <RescueMode board={board} initialCrateId={rescueCrateId} />}
-          {tab === 'inventory' && <InventoryLosses board={board} onRefresh={loadDashboard} />}
-          {tab === 'analytics' && <AnalyticsLearning board={board} />}
+          {tab === 'mandiconnect' && <MandiConnectPage user={user} />}
+          {tab === 'harvestoptimizer' && <HarvestOptimizerPage onOpenBatch={openBatchInHarvestVision} />}
+          {tab === 'smartlogistics' && <SmartLogisticsPage user={user} />}
           {tab === 'settings' && (
-            <SettingsAdmin
+            <SettingsPage
               user={user}
               language={language}
               onChangeLanguage={handleLanguageChange}
               onUserUpdated={setUser}
-              onRefresh={loadDashboard}
+              onRefresh={triggerRefresh}
             />
           )}
         </div>
       </main>
 
       <MoistureTypeModal user={user} language={language} onUpdated={setUser} />
-      <FloatingVoiceAssistant language={language} selectedCrateId={selectedCrateId} />
+      <FloatingVoiceAssistant language={language} selectedBatchId={selectedBatchId} />
     </div>
   );
 }

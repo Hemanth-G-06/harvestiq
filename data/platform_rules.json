@@ -1,0 +1,75 @@
+{
+  "version": "2.0.0",
+  "note": "TO BE VERIFIED against ICAR/NHB guidance. All thresholds, weights, and logistics assumptions are editable by Admin in Settings.",
+  "source": "TO BE VERIFIED against ICAR/NHB guidance",
+  "fresh_guard": {
+    "source": "TO BE VERIFIED against ICAR/NHB guidance",
+    "thresholds": {
+      "temp_high_c": 30.0,
+      "temp_critical_c": 34.0,
+      "temp_low_c": 10.0,
+      "humidity_high_pct": 95.0,
+      "humidity_low_pct": 75.0,
+      "sudden_weight_drop_pct": 3.5,
+      "online_minutes": 5.0,
+      "delayed_minutes": 15.0,
+      "implausible_temp_min_c": -5.0,
+      "implausible_temp_max_c": 65.0,
+      "implausible_humidity_min_pct": 0.0,
+      "implausible_humidity_max_pct": 100.0,
+      "implausible_weight_min_kg": 0.1,
+      "implausible_weight_max_kg": 5000.0
+    },
+    "confidence_rules": {
+      "high_min_live_readings": 3,
+      "medium_min_readings": 1
+    },
+    "ambient_fallback_temp_c": 26.0,
+    "ambient_fallback_humidity_pct": 80.0
+  },
+  "harvest_vision": {
+    "source": "TO BE VERIFIED against ICAR/NHB guidance",
+    "cv_thresholds": {
+      "min_blur_laplacian_var": 35.0,
+      "min_brightness": 40.0,
+      "max_brightness": 240.0,
+      "min_tomato_pixel_pct": 12.0,
+      "min_confidence_for_auto_grade": 0.55,
+      "grade_a_max_defect_pct": 5.0,
+      "grade_b_max_defect_pct": 15.0,
+      "max_image_size_mb": 5.0
+    }
+  },
+  "harvest_optimizer": {
+    "source": "TO BE VERIFIED against ICAR/NHB guidance",
+    "weights": {
+      "urgency_weight": 0.45,
+      "net_return_weight": 0.40,
+      "demand_fit_weight": 0.15
+    },
+    "category_thresholds": {
+      "sell_first_max_days": 2.0,
+      "sell_soon_max_days": 5.0
+    },
+    "quality_discounts_pct": {
+      "grade_A": 0.0,
+      "grade_B": 4.0,
+      "grade_C": 12.0,
+      "risk_Low": 0.0,
+      "risk_Medium": 4.0,
+      "risk_High": 12.0,
+      "max_total_discount_pct": 35.0
+    }
+  },
+  "smart_logistics": {
+    "source": "TO BE VERIFIED against ICAR/NHB guidance",
+    "assumptions": {
+      "default_rate_per_km_inr": 18.0,
+      "default_loading_charge_inr": 100.0,
+      "default_other_charge_inr": 50.0,
+      "round_trip_multiplier": 1.0,
+      "compatible_route_max_distance_diff_km": 20.0,
+      "pickup_window_default_hours": 4.0
+    }
+  }
+}
