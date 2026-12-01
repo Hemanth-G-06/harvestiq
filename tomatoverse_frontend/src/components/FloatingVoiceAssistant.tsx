@@ -18,6 +18,74 @@ interface Props {
   onBatchFocus?: (batchId: string) => void;
 }
 
+const KANNADA_SPEECH_REPLACEMENTS: Array<[RegExp, string]> = [
+  [/\bWelcome to HARVESTIQ\b/gi, 'ಹಾರ್ವೆಸ್ಟ್‌ಐಕ್ಯೂಗೆ ಸ್ವಾಗತ'],
+  [/\bHARVESTIQ\b/gi, 'ಹಾರ್ವೆಸ್ಟ್ ಐಕ್ಯೂ'],
+  [/\bHarvestVision\b/gi, 'ಹಾರ್ವೆಸ್ಟ್ ವಿಷನ್'],
+  [/\bFreshGuard\b/gi, 'ಫ್ರೆಶ್ ಗಾರ್ಡ್'],
+  [/\bMandiConnect\b/gi, 'ಮಂಡಿ ಕನೆಕ್ಟ್'],
+  [/\bHarvestOptimizer\b/gi, 'ಹಾರ್ವೆಸ್ಟ್ ಆಪ್ಟಿಮೈಜರ್'],
+  [/\bSmartLogistics\b/gi, 'ಸ್ಮಾರ್ಟ್ ಲಾಜಿಸ್ಟಿಕ್ಸ್'],
+  [/\bNo market prices entered yet\b/gi, 'ಇನ್ನೂ ಮಾರುಕಟ್ಟೆ ಬೆಲೆಗಳನ್ನು ನಮೂದಿಸಲಾಗಿಲ್ಲ'],
+  [/\bSensor offline\s*[—–-]?\s*no readings received yet\b/gi, 'ಶೇಖರಣಾ ಯಂತ್ರದ ಸಂಪರ್ಕ ಕಡಿತಗೊಂಡಿದೆ, ಇನ್ನೂ ಮಾಪನ ಬಂದಿಲ್ಲ'],
+  [/\bno readings received yet\b/gi, 'ಇನ್ನೂ ಮಾಪನ ಬಂದಿಲ್ಲ'],
+  [/\babout\s+(\d+(?:\.\d+)?)\s+to\s+(\d+(?:\.\d+)?)\s+days?\b/gi, 'ಸುಮಾರು $1 ರಿಂದ $2 ದಿನಗಳು'],
+  [/\bSELL FIRST\b/gi, 'ಮೊದಲು ಮಾರಾಟ ಮಾಡಿ'],
+  [/\bSELL SOON\b/gi, 'ಶೀಘ್ರದಲ್ಲೇ ಮಾರಾಟ ಮಾಡಿ'],
+  [/\bHOLD\b/gi, 'ಕಾಯ್ದಿರಿಸಿ'],
+  [/\bFarmer asking\b/gi, 'ರೈತರು ಕೇಳಿದ ಬೆಲೆ'],
+  [/\bPENDING\b/gi, 'ಬಾಕಿ ಇದೆ'],
+  [/\bACCEPTED\b/gi, 'ಸ್ವೀಕರಿಸಲಾಗಿದೆ'],
+  [/\bREJECTED\b/gi, 'ತಿರಸ್ಕರಿಸಲಾಗಿದೆ'],
+  [/\bCOUNTERED\b/gi, 'ಹೊಸ ಬೆಲೆ ಕಳುಹಿಸಲಾಗಿದೆ'],
+  [/\bCANCELLED\b/gi, 'ರದ್ದುಗೊಂಡಿದೆ'],
+  [/\bEXPIRED\b/gi, 'ಅವಧಿ ಮುಗಿದಿದೆ'],
+  [/\bLIVE\b/g, 'ನೇರ'],
+  [/\bMANUAL\b/g, 'ಕೈಯಾರೆ ನಮೂದಿಸಿದ'],
+  [/\bSAMPLE\b/g, 'ಮಾದರಿ'],
+  [/\bESTIMATE\b/g, 'ಅಂದಾಜು'],
+  [/\bSIMULATED\b/g, 'ಪ್ರಾಯೋಗಿಕ'],
+  [/\bOffline\b/gi, 'ಸಂಪರ್ಕ ಕಡಿತಗೊಂಡಿದೆ'],
+  [/\bGrade\s*A\b|\bGr\s*A\b/gi, 'ದರ್ಜೆ ಎ'],
+  [/\bGrade\s*B\b|\bGr\s*B\b/gi, 'ದರ್ಜೆ ಬಿ'],
+  [/\bGrade\s*C\b|\bGr\s*C\b/gi, 'ದರ್ಜೆ ಸಿ'],
+  [/\bmature_green\b/gi, 'ಹಸಿರು'],
+  [/\bbreaker\b/gi, 'ಮಾಗಲು ಆರಂಭ'],
+  [/\bturning\b/gi, 'ಅರ್ಧ ಮಾಗಿದ'],
+  [/\bpink\b/gi, 'ಹೆಚ್ಚು ಮಾಗಿದ'],
+  [/\bred\b/gi, 'ಪೂರ್ಣ ಮಾಗಿದ'],
+  [/\bAll\b/g, 'ಎಲ್ಲಾ ಜಿಲ್ಲೆಗಳು'],
+  [/(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)\s*(?:days|day|d)\b/gi, '$1 ರಿಂದ $2 ದಿನಗಳು'],
+  [/(\d+(?:\.\d+)?)\s*(?:days|day)\b/gi, '$1 ದಿನಗಳು'],
+  [/₹\s*(\d+(?:\.\d+)?)\s*\/\s*(?:kg|ಕೆಜಿ)/gi, '$1 ರೂಪಾಯಿ ಪ್ರತಿ ಕಿಲೋಗ್ರಾಂ'],
+  [/(\d+(?:\.\d+)?)\s*kg\b/gi, '$1 ಕಿಲೋಗ್ರಾಂ'],
+  [/\/\s*kg\b/gi, ' ಪ್ರತಿ ಕಿಲೋಗ್ರಾಂ'],
+  [/\bkg\b/gi, 'ಕಿಲೋಗ್ರಾಂ'],
+  [/°\s*C\b/gi, ' ಡಿಗ್ರಿ ಸೆಲ್ಸಿಯಸ್'],
+  [/\bRH\b/g, 'ತೇವಾಂಶ'],
+  [/₹\s*(\d+(?:\.\d+)?)/g, '$1 ರೂಪಾಯಿ'],
+  [/₹/g, 'ರೂಪಾಯಿ']
+];
+
+function prepareSpokenText(text: string, language: Language): string {
+  if (language !== 'kn') return text;
+  let out = text;
+  for (const [pattern, replacement] of KANNADA_SPEECH_REPLACEMENTS) {
+    out = out.replace(pattern, replacement);
+  }
+  return out;
+}
+
+function findBestVoiceForLanguage(voices: SpeechSynthesisVoice[], targetLocale: string): SpeechSynthesisVoice | undefined {
+  const lowerLocale = targetLocale.toLowerCase();
+  const base = lowerLocale.split('-')[0];
+  return (
+    voices.find((v) => v.lang.toLowerCase() === lowerLocale) ||
+    voices.find((v) => v.lang.toLowerCase().startsWith(base)) ||
+    (base === 'kn' ? voices.find((v) => /kannada/i.test(v.name)) : undefined)
+  );
+}
+
 export default function FloatingVoiceAssistant({ language, userRole = 'farmer', onBatchFocus }: Props) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -47,12 +115,11 @@ export default function FloatingVoiceAssistant({ language, userRole = 'farmer', 
     const checkVoices = () => {
       const voices = window.speechSynthesis.getVoices();
       if (!voices || voices.length === 0) {
-        setTtsAvailableForLang(true); // voices may populate lazily until first speech
+        setTtsAvailableForLang(false);
         return;
       }
       const targetLocale = SPEECH_LOCALES[language] || 'en-IN';
-      const base = targetLocale.split('-')[0].toLowerCase();
-      const matched = voices.some((v) => v.lang.toLowerCase().startsWith(base));
+      const matched = Boolean(findBestVoiceForLanguage(voices, targetLocale));
       setTtsAvailableForLang(matched);
     };
     checkVoices();
@@ -65,14 +132,15 @@ export default function FloatingVoiceAssistant({ language, userRole = 'farmer', 
   const speak = (text: string) => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(text);
+    const spokenText = prepareSpokenText(text, language);
+    const utter = new SpeechSynthesisUtterance(spokenText);
     const targetLocale = SPEECH_LOCALES[language] || 'en-IN';
-    const base = targetLocale.split('-')[0].toLowerCase();
     const voices = window.speechSynthesis.getVoices() || [];
-    const voice = voices.find((v) => v.lang.toLowerCase().startsWith(base));
+    const voice = findBestVoiceForLanguage(voices, targetLocale);
     if (voice) {
       utter.voice = voice;
-    } else if (voices.length > 0) {
+      setTtsAvailableForLang(true);
+    } else {
       setTtsAvailableForLang(false);
     }
     utter.lang = targetLocale;
@@ -93,7 +161,11 @@ export default function FloatingVoiceAssistant({ language, userRole = 'farmer', 
       setMessages((prev) => [...prev, { role: 'assistant', text: res.reply || res.answer || '', source: res.source }]);
       if (res.grounded_data?.batch_id && onBatchFocus) onBatchFocus(res.grounded_data.batch_id);
     } catch (err: any) {
-      setMessages((prev) => [...prev, { role: 'assistant', text: `Error: ${err.message}` }]);
+      const errText =
+        language === 'kn'
+          ? 'ಕ್ಷಮಿಸಿ, ವಿವರಗಳನ್ನು ಪಡೆಯಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.'
+          : `Error: ${err.message}`;
+      setMessages((prev) => [...prev, { role: 'assistant', text: errText }]);
     } finally {
       setLoading(false);
     }
@@ -115,18 +187,34 @@ export default function FloatingVoiceAssistant({ language, userRole = 'farmer', 
       setListening(false);
       if (transcript) void ask(transcript);
     };
-    rec.onerror = () => setListening(false);
+    rec.onerror = () => {
+      setListening(false);
+      if (language === 'kn') {
+        setMessages((prev) => [
+          ...prev,
+          { role: 'assistant', text: 'ನಿಮ್ಮ ಧ್ವನಿ ಸ್ಪಷ್ಟವಾಗಿ ಕೇಳಿಸಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೊಮ್ಮೆ ಮಾತನಾಡಿ ಅಥವಾ ಕೆಳಗೆ ಬರೆಯಿರಿ.' }
+        ]);
+      }
+    };
     rec.onend = () => setListening(false);
     rec.start();
   };
 
   const rawBuyerQs = t('buyerQuestions', { returnObjects: true }) as unknown;
-  const farmerQuestions = [
-    'Which batch should I sell first?',
-    'What is the sensor reading and freshness risk?',
-    'Which market gives the highest net return today?',
-    'Any offers or deliveries waiting?'
-  ];
+  const farmerQuestions =
+    language === 'kn'
+      ? [
+          'ಯಾವ ಬೆಳೆಯ ಬ್ಯಾಚ್ ಅನ್ನು ಮೊದಲು ಮಾರಾಟ ಮಾಡಬೇಕು?',
+          'ಯಾವ ಮಾರುಕಟ್ಟೆಯಲ್ಲಿ ಉತ್ತಮ ಲಾಭ ಸಿಗುತ್ತದೆ?',
+          'ಶೇಖರಣಾ ಯಂತ್ರದ ಸ್ಥಿತಿ ಏನು?',
+          'ಬಾಕಿ ಇರುವ ಸಾಗಣೆ ಮತ್ತು ಮಾರಾಟ ವಿವರ ಏನು?'
+        ]
+      : [
+          'Which crop batch should I sell first?',
+          'How is my storage sensor and how long will my harvest stay fresh?',
+          'Which market gives the best profit today?',
+          'Do I have any buyer offers or deliveries waiting?'
+        ];
   const suggestedQuestions =
     userRole === 'buyer' && Array.isArray(rawBuyerQs) ? (rawBuyerQs as string[]) : farmerQuestions;
 

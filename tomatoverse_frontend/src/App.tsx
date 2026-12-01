@@ -183,7 +183,7 @@ export function App() {
   if (!authChecked) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#F4F9F5] text-[#14291D] font-bold">
-        Loading HARVESTIQ...
+        Opening HARVESTIQ...
       </div>
     );
   }
@@ -284,49 +284,49 @@ export function App() {
 
   // FARMER / ADMIN DASHBOARD (5 Modules Preserved)
   const navItems: Array<{ id: NavTab; label: string; desc: string; icon: React.ReactNode }> = [
-    { id: 'dashboard', label: 'Dashboard', desc: '5-module farm overview & KPIs', icon: <LayoutGrid className="w-5 h-5" /> },
-    { id: 'harvestvision', label: 'HarvestVision', desc: 'Batch registry, CV quality & QR', icon: <Camera className="w-5 h-5" /> },
-    { id: 'freshguard', label: 'FreshGuard', desc: 'Storage sensors, alerts & risk', icon: <Radio className="w-5 h-5" /> },
-    { id: 'mandiconnect', label: 'MandiConnect', desc: 'Prices, buyers, offers & net return', icon: <TrendingUp className="w-5 h-5" /> },
-    { id: 'harvestoptimizer', label: 'HarvestOptimizer', desc: 'Sell-first ranking & split-sale', icon: <Sparkles className="w-5 h-5" /> },
-    { id: 'smartlogistics', label: 'SmartLogistics', desc: 'Transport, shared trips & sales', icon: <Truck className="w-5 h-5" /> },
-    { id: 'settings', label: 'Settings', desc: 'Profile, sensors & preferences', icon: <SettingsIcon className="w-5 h-5" /> }
+    { id: 'dashboard', label: 'Farm Home', desc: 'Quick look at your crops, storage & sales', icon: <LayoutGrid className="w-5 h-5" /> },
+    { id: 'harvestvision', label: 'HarvestVision', desc: 'Add crop batches, check quality & QR tags', icon: <Camera className="w-5 h-5" /> },
+    { id: 'freshguard', label: 'FreshGuard', desc: 'Storage heat, alerts & days left fresh', icon: <Radio className="w-5 h-5" /> },
+    { id: 'mandiconnect', label: 'MandiConnect', desc: 'Market prices, buyers, offers & profit', icon: <TrendingUp className="w-5 h-5" /> },
+    { id: 'harvestoptimizer', label: 'HarvestOptimizer', desc: 'Which crop batch to sell first & where', icon: <Sparkles className="w-5 h-5" /> },
+    { id: 'smartlogistics', label: 'SmartLogistics', desc: 'Book transport, share trips & record sales', icon: <Truck className="w-5 h-5" /> },
+    { id: 'settings', label: 'Account & Settings', desc: 'Your profile, language & farm settings', icon: <SettingsIcon className="w-5 h-5" /> }
   ];
 
   const moduleMeta: Record<NavTab, { title: string; subtitle: string; crumb: string }> = {
     dashboard: {
-      title: 'Post-Harvest Intelligence Dashboard',
-      subtitle: 'Unified summary of HarvestVision batches, FreshGuard storage, MandiConnect returns, HarvestOptimizer, and SmartLogistics.',
-      crumb: 'Dashboard'
+      title: 'Your Farm Overview',
+      subtitle: 'See all 5 tools in one place: HarvestVision crop batches, FreshGuard storage, MandiConnect buyers & prices, HarvestOptimizer selling advice, and SmartLogistics transport.',
+      crumb: 'Farm Home'
     },
     harvestvision: {
-      title: 'HarvestVision — Batch Registration, Quality & QR',
-      subtitle: 'Register tomato batches (TV-YYYYMMDD-XXXX), run classical HSV computer vision grading, and scan/print QR labels.',
+      title: 'HarvestVision — Add Harvest, Check Quality & QR Tags',
+      subtitle: 'Add your harvested crop batches, check ripeness and quality from a photo, and print QR tags.',
       crumb: 'HarvestVision'
     },
     freshguard: {
-      title: 'FreshGuard — Storage Monitoring & Freshness Risk',
-      subtitle: 'Read-only ESP32 telemetry consumer, device-to-batch mapping, configurable alerts, and explainable shelf-life risk.',
+      title: 'FreshGuard — Storage Health & Days Left Fresh',
+      subtitle: 'Watch storage temperature and moisture, get early spoilage warnings, and see how many days your produce may stay fresh.',
       crumb: 'FreshGuard'
     },
     mandiconnect: {
-      title: 'MandiConnect — Prices, Buyers, Offers & Net Return',
-      subtitle: 'Compare mandi prices, publish batches for direct buyers, manage incoming offers, and calculate net returns.',
+      title: 'MandiConnect — Market Prices, Buyers & Real Profit',
+      subtitle: 'Compare mandi prices, list your harvest for buyers, reply to offers, and see your real profit after transport and fees.',
       crumb: 'MandiConnect'
     },
     harvestoptimizer: {
-      title: 'HarvestOptimizer — Sell-First & Split-Sale Engine',
-      subtitle: 'Transparent rule-based ranking and split-sale suggestions with auditable Why? and calculation breakdowns.',
+      title: 'HarvestOptimizer — Best Plan to Sell Your Harvest',
+      subtitle: 'Clear advice on which crop batch to sell first, where to sell it, and how to split big batches for better profit.',
       crumb: 'HarvestOptimizer'
     },
     smartlogistics: {
-      title: 'SmartLogistics — Transport, Shared Deliveries & Sales',
-      subtitle: 'Book transport, match shared deliveries, track delivery transitions, and record sales with atomic inventory updates.',
+      title: 'SmartLogistics — Book Transport, Share Trips & Sales',
+      subtitle: 'Book a vehicle, share a trip with nearby farmers, track deliveries, and record completed sales.',
       crumb: 'SmartLogistics'
     },
     settings: {
-      title: 'Profile, Sensors & Account Settings',
-      subtitle: 'Update farmer profile, password, mobile number, language, moisture sensor isolation, and platform rules.',
+      title: 'Account & Farm Settings',
+      subtitle: 'Update your name, district, password, mobile number, and language.',
       crumb: 'Settings'
     }
   };
@@ -403,7 +403,7 @@ export function App() {
               <div className="flex items-center gap-2.5">
                 <img src="/tomato-icon.svg" alt="HARVESTIQ" className="w-7 h-7" />
                 <div>
-                  <div className="font-bold text-sm text-[#14291D]">Navigation</div>
+                  <div className="font-bold text-sm text-[#14291D]">Menu</div>
                   <div className="text-[11px] text-[#64748B]">
                     {user.district}, {user.state} ({user.role})
                   </div>
@@ -487,7 +487,7 @@ export function App() {
               <span className="w-2 h-2 rounded-full bg-[#1B9A46] animate-pulse" />
               {existingBridgePacket
                 ? `ESP32 Sensor Live · Updated ${new Date(existingBridgePacket.timestamp).toLocaleTimeString()}`
-                : `Portal Synced · Last updated ${lastRefreshed}`}
+                : `Up to Date · Last checked ${lastRefreshed}`}
             </span>
           </div>
 
@@ -495,7 +495,7 @@ export function App() {
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#14291D]">{activeMeta.title}</h1>
             <p className="text-sm text-[#64748B] max-w-3xl">{activeMeta.subtitle}</p>
             <p className="text-xs text-[#64748B] pt-0.5">
-              Account: <span className="font-semibold text-[#14291D]">{user.name}</span> ({user.role}) · Location:{' '}
+              Account: <span className="font-semibold text-[#14291D]">{user.name}</span> ({user.role}) · Place:{' '}
               {user.district}, {user.state}
             </p>
           </div>

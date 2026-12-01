@@ -21,7 +21,7 @@ export const BatchQRModal: React.FC<{
     <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
       <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-[#E5E7EB]">
         <div className="flex items-center justify-between mb-4 no-print">
-          <h3 className="text-lg font-bold text-[#14291D]">Printable Batch QR Label</h3>
+          <h3 className="text-lg font-bold text-[#14291D]">Print QR Tag for Crop Batch</h3>
           <button onClick={onClose} className="p-2 rounded-full hover:bg-stone-100 tap-target">
             <X className="w-5 h-5" />
           </button>
@@ -29,7 +29,7 @@ export const BatchQRModal: React.FC<{
 
         <div className="border-2 border-dashed border-[#E5E7EB] rounded-xl p-5 text-center bg-[#F4F9F5]">
           <div className="text-xs font-extrabold uppercase tracking-wider text-[#1B9A46] mb-1">
-            HARVESTIQ BATCH TAG
+            HARVESTIQ CROP BATCH TAG
           </div>
           <div className="font-bold text-[#14291D] text-base mb-3">{batch.batch_name}</div>
           <div className="inline-block bg-white p-3 rounded-xl border border-[#E5E7EB] shadow-sm">
@@ -52,7 +52,7 @@ export const BatchQRModal: React.FC<{
           onClick={() => window.print()}
           className="mt-4 w-full py-3 rounded-xl bg-[#1B9A46] hover:bg-[#158039] text-white font-bold flex items-center justify-center gap-2 tap-target no-print"
         >
-          <Printer className="w-4 h-4" /> Print QR Label
+          <Printer className="w-4 h-4" /> Print QR Tag
         </button>
       </div>
     </div>
@@ -76,7 +76,7 @@ export const QRScannerModal: React.FC<{
 
     const startCam = async () => {
       if (!navigator.mediaDevices?.getUserMedia) {
-        setCamError('Camera not available in this browser — enter Batch ID manually below.');
+        setCamError('Camera is not available — type the Lot ID below instead.');
         return;
       }
       try {
@@ -109,7 +109,7 @@ export const QRScannerModal: React.FC<{
           rafId = requestAnimationFrame(scanFrame);
         }
       } catch {
-        setCamError('Camera permission denied or unavailable — use manual Batch ID lookup below.');
+        setCamError('Camera is turned off or blocked — type the Lot ID below instead.');
       }
     };
 
@@ -126,7 +126,7 @@ export const QRScannerModal: React.FC<{
       <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl border border-[#E5E7EB] space-y-4">
         <div className="flex items-center justify-between">
           <h3 className="text-lg font-bold text-[#14291D] flex items-center gap-2">
-            <Camera className="w-5 h-5 text-[#1B9A46]" /> Scan Batch QR Code
+            <Camera className="w-5 h-5 text-[#1B9A46]" /> Scan Crop Batch QR Tag
           </h3>
           <button onClick={onClose} className="p-2 rounded-full hover:bg-stone-100 tap-target">
             <X className="w-5 h-5" />
@@ -138,7 +138,7 @@ export const QRScannerModal: React.FC<{
           <canvas ref={canvasRef} className="hidden" />
           {!camActive && (
             <div className="absolute inset-0 flex items-center justify-center p-4 text-center text-xs text-stone-200 bg-stone-900/90">
-              {camError || 'Starting camera...'}
+              {camError || 'Opening camera...'}
             </div>
           )}
         </div>
@@ -151,7 +151,7 @@ export const QRScannerModal: React.FC<{
           className="space-y-2 pt-2 border-t border-[#E5E7EB]"
         >
           <label className="text-xs font-semibold text-[#14291D] block">
-            Manual Batch ID / QR URL Fallback
+            Or Type the Batch ID Yourself
           </label>
           <div className="flex gap-2">
             <input
@@ -164,7 +164,7 @@ export const QRScannerModal: React.FC<{
               type="submit"
               className="px-4 py-2.5 rounded-xl bg-[#1B9A46] hover:bg-[#158039] text-white font-semibold text-sm flex items-center gap-1.5 tap-target"
             >
-              <Search className="w-4 h-4" /> Lookup
+              <Search className="w-4 h-4" /> Find Batch
             </button>
           </div>
         </form>

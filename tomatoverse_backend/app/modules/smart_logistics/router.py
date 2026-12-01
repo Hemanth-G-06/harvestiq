@@ -37,8 +37,11 @@ async def api_add_transport_option(
     payload: TransportOptionCreateRequest,
     user: Dict[str, Any] = Depends(require_roles("farmer", "admin")),
 ) -> Dict[str, Any]:
-    opt = add_transport_option(payload, uid=user["uid"])
-    return {"success": True, "option": opt}
+    try:
+        opt = add_transport_option(payload, uid=user["uid"])
+        return {"success": True, "option": opt}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.get("/cost-estimate")
@@ -51,6 +54,8 @@ async def api_cost_estimate(
     if vehicle_id:
         opts = list_transport_options()
         vehicle = next((o for o in opts if o["vehicle_id"] == vehicle_id), None)
+        if not vehicle:
+            raise HTTPException(status_code=404, detail="Selected vehicle option not found")
     return {"success": True, "estimate": estimate_transport_cost(distance_km, vehicle)}
 
 

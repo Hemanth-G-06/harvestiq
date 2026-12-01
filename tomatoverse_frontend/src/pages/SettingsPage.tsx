@@ -82,11 +82,11 @@ export const SettingsPage: React.FC<{
         })
       });
       onUserUpdated(res.user);
-      setSavedMsg('Preferences saved!');
+      setSavedMsg('Your settings are saved!');
       setTimeout(() => setSavedMsg(''), 2500);
       onRefresh();
     } catch (e: any) {
-      setErrMsg(e.message || 'Could not save preferences');
+      setErrMsg(e.message || 'Could not save your settings');
     }
   };
 
@@ -145,9 +145,9 @@ export const SettingsPage: React.FC<{
       setCurPw('');
       setNewPw('');
       setConfirmPw('');
-      setSavedMsg(res.message || 'Password updated.');
+      setSavedMsg(res.message || 'Password changed!');
     } catch (e: any) {
-      setErrMsg(e.message || 'Password change failed');
+      setErrMsg(e.message || 'Could not change password');
     }
   };
 
@@ -160,9 +160,9 @@ export const SettingsPage: React.FC<{
       );
       setMobileOtpSent(true);
       setMobileOtpBanner(res.banner ? `${res.banner}${res.dev_otp ? ` (OTP: ${res.dev_otp})` : ''}` : '');
-      setSavedMsg(res.message || 'OTP requested.');
+      setSavedMsg(res.message || 'Code (OTP) sent.');
     } catch (e: any) {
-      setErrMsg(e.message || 'OTP request failed');
+      setErrMsg(e.message || 'Could not send code (OTP)');
     }
   };
 
@@ -178,9 +178,9 @@ export const SettingsPage: React.FC<{
       setMobileOtp('');
       setMobileOtpSent(false);
       setMobileOtpBanner('');
-      setSavedMsg('Mobile number updated!');
+      setSavedMsg('Mobile number changed!');
     } catch (e: any) {
-      setErrMsg(e.message || 'OTP verification failed');
+      setErrMsg(e.message || 'That code did not match');
     }
   };
 
@@ -201,7 +201,7 @@ export const SettingsPage: React.FC<{
       <div className="bg-white rounded-2xl border border-[#E5E7EB] p-5 shadow-sm space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-bold text-[#14291D] flex items-center gap-2">
-            <SettingsIcon className="w-5 h-5 text-[#1B9A46]" /> Farm, Sensor & Account Settings
+            <SettingsIcon className="w-5 h-5 text-[#1B9A46]" /> Your Profile, Sensor & Account Settings
           </h2>
           {savedMsg && (
             <span className="text-xs font-bold text-[#1B9A46] flex items-center gap-1">
@@ -214,7 +214,7 @@ export const SettingsPage: React.FC<{
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
           <div>
-            <label className="font-semibold text-[#14291D] block mb-1">Full Name</label>
+            <label className="font-semibold text-[#14291D] block mb-1">Your Full Name</label>
             <input
               type="text"
               value={profName}
@@ -273,12 +273,12 @@ export const SettingsPage: React.FC<{
           </div>
 
           <div>
-            <label className="font-semibold text-[#14291D] block mb-1">Custom Transport Rate (₹/km, optional)</label>
+            <label className="font-semibold text-[#14291D] block mb-1">Your Transport Cost (₹ per km, optional)</label>
             <input
               type="number"
               value={transportRate}
               onChange={(e) => setTransportRate(e.target.value)}
-              placeholder="Default mandi/logistics rates"
+              placeholder="Leave blank to use standard rate"
               className="w-full p-3 rounded-xl border border-[#E5E7EB]"
             />
           </div>
@@ -288,16 +288,16 @@ export const SettingsPage: React.FC<{
           onClick={savePreferences}
           className="px-6 py-3 rounded-xl bg-[#1B9A46] hover:bg-[#158039] text-white font-semibold text-sm tap-target"
         >
-          Save Preferences
+          Save Settings
         </button>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t border-[#E5E7EB] text-xs">
           <form onSubmit={handleChangePassword} className="space-y-2 p-4 rounded-xl bg-[#F4F9F5] border border-[#E5E7EB]">
             <div className="font-bold text-sm text-[#14291D]">Change Password</div>
             <input type="password" value={curPw} onChange={(e) => setCurPw(e.target.value)} placeholder="Current password" className="w-full p-2.5 rounded-lg border border-[#E5E7EB] bg-white" required />
-            <input type="password" value={newPw} onChange={(e) => setNewPw(e.target.value)} placeholder="New password (min 8 chars)" className="w-full p-2.5 rounded-lg border border-[#E5E7EB] bg-white" required />
-            <input type="password" value={confirmPw} onChange={(e) => setConfirmPw(e.target.value)} placeholder="Confirm new password" className="w-full p-2.5 rounded-lg border border-[#E5E7EB] bg-white" required />
-            <button type="submit" className="px-4 py-2 rounded-lg bg-[#14291D] text-white font-semibold">Update Password</button>
+            <input type="password" value={newPw} onChange={(e) => setNewPw(e.target.value)} placeholder="New password (at least 8 characters)" className="w-full p-2.5 rounded-lg border border-[#E5E7EB] bg-white" required />
+            <input type="password" value={confirmPw} onChange={(e) => setConfirmPw(e.target.value)} placeholder="Type new password again" className="w-full p-2.5 rounded-lg border border-[#E5E7EB] bg-white" required />
+            <button type="submit" className="px-4 py-2 rounded-lg bg-[#14291D] text-white font-semibold">Save New Password</button>
           </form>
 
           <div className="space-y-2 p-4 rounded-xl bg-[#F4F9F5] border border-[#E5E7EB]">
@@ -308,13 +308,13 @@ export const SettingsPage: React.FC<{
               <div className="p-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-900">{mobileOtpBanner}</div>
             )}
             <div className="flex gap-2">
-              <input type="tel" value={newMobile} onChange={(e) => setNewMobile(e.target.value)} placeholder="New 10-digit mobile" className="flex-1 p-2.5 rounded-lg border border-[#E5E7EB] bg-white" />
-              <button type="button" onClick={() => void handleRequestMobileOtp()} className="px-3 py-2 rounded-lg bg-[#14291D] text-white font-semibold">Send OTP</button>
+              <input type="tel" value={newMobile} onChange={(e) => setNewMobile(e.target.value)} placeholder="New 10-digit mobile number" className="flex-1 p-2.5 rounded-lg border border-[#E5E7EB] bg-white" />
+              <button type="button" onClick={() => void handleRequestMobileOtp()} className="px-3 py-2 rounded-lg bg-[#14291D] text-white font-semibold">Send Code</button>
             </div>
             {mobileOtpSent && (
               <div className="flex gap-2">
-                <input type="text" maxLength={6} value={mobileOtp} onChange={(e) => setMobileOtp(e.target.value)} placeholder="6-digit OTP" className="flex-1 p-2.5 rounded-lg border border-[#E5E7EB] bg-white font-mono" />
-                <button type="button" onClick={() => void handleVerifyMobileOtp()} className="px-3 py-2 rounded-lg bg-[#1B9A46] text-white font-semibold">Verify OTP</button>
+                <input type="text" maxLength={6} value={mobileOtp} onChange={(e) => setMobileOtp(e.target.value)} placeholder="6-digit code (OTP)" className="flex-1 p-2.5 rounded-lg border border-[#E5E7EB] bg-white font-mono" />
+                <button type="button" onClick={() => void handleVerifyMobileOtp()} className="px-3 py-2 rounded-lg bg-[#1B9A46] text-white font-semibold">Check Code</button>
               </div>
             )}
           </div>

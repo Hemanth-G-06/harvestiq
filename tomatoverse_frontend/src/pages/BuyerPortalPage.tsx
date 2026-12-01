@@ -132,15 +132,23 @@ export default function BuyerPortalPage({
       const [bRes, oRes, mRes, nRes] = await Promise.all([
         apiFetch<{ batches: BuyerBatchListing[] }>(`/mandi-connect/buyer/batches?${qs.toString()}`),
         apiFetch<{ offers: BuyerOfferRecord[] }>('/mandi-connect/buyer/offers'),
-        apiFetch<{ mandis: any[]; agmarknet?: any[] }>('/mandi-connect/markets'),
+        apiFetch<{ mandis?: any[]; agmarknet?: any; latest_prices?: any[] }>('/mandi-connect/markets'),
         apiFetch<{ notifications: NotificationItem[] }>('/notifications')
       ]);
-      setBatches(bRes.batches || []);
-      setOffers(oRes.offers || []);
-      setMandis([...(mRes.mandis || []), ...(mRes.agmarknet || [])]);
-      setNotifications(nRes.notifications || []);
+      const mandiRows = Array.isArray(mRes?.mandis) ? mRes.mandis : [];
+      const agmarknetRows = Array.isArray(mRes?.agmarknet)
+        ? mRes.agmarknet
+        : Array.isArray(mRes?.agmarknet?.prices)
+        ? mRes.agmarknet.prices
+        : Array.isArray(mRes?.agmarknet?.records)
+        ? mRes.agmarknet.records
+        : [];
+      setBatches(Array.isArray(bRes?.batches) ? bRes.batches : []);
+      setOffers(Array.isArray(oRes?.offers) ? oRes.offers : []);
+      setMandis([...mandiRows, ...agmarknetRows]);
+      setNotifications(Array.isArray(nRes?.notifications) ? nRes.notifications : []);
     } catch (err: any) {
-      setError(err?.message || 'Failed to load marketplace data');
+      setError(err?.message || 'Could not load produce listings and market prices');
     } finally {
       setLoading(false);
     }
@@ -208,7 +216,7 @@ export default function BuyerPortalPage({
       setBanner(`${t('makeOfferBtn')} — ${selectedBatch.batch_name}`);
       await loadAll();
     } catch (err: any) {
-      setOfferError(err?.message || 'Could not submit offer');
+      setOfferError(err?.message || 'Could not send your offer');
     } finally {
       setSubmittingOffer(false);
     }
@@ -219,7 +227,7 @@ export default function BuyerPortalPage({
       await apiFetch(`/mandi-connect/buyer/offers/${offerId}/cancel`, { method: 'POST' });
       await loadAll();
     } catch (err: any) {
-      setError(err?.message || 'Failed to cancel offer');
+      setError(err?.message || 'Could not cancel your offer');
     }
   };
 
@@ -247,9 +255,9 @@ export default function BuyerPortalPage({
         })
       });
       onUserUpdated(res.user);
-      setProfMsg('Profile updated.');
+      setProfMsg('Your details are saved.');
     } catch (err: any) {
-      setProfErr(err?.message || 'Update failed');
+      setProfErr(err?.message || 'Could not save your details');
     } finally {
       setProfBusy(false);
     }
@@ -299,9 +307,9 @@ export default function BuyerPortalPage({
       setMobileDevBanner(
         res.banner ? `${res.banner}${res.dev_otp ? ` (OTP: ${res.dev_otp})` : ''}` : null
       );
-      setProfMsg(res.message || 'OTP sent');
+      setProfMsg(res.message || 'Code sent');
     } catch (err: any) {
-      setProfErr(err?.message || 'OTP request failed');
+      setProfErr(err?.message || 'Could not send code (OTP)');
     }
   };
 
@@ -318,9 +326,9 @@ export default function BuyerPortalPage({
       setNewMobile('');
       setMobileOtp('');
       setMobileDevBanner(null);
-      setProfMsg('Mobile number updated.');
+      setProfMsg('Mobile number changed!');
     } catch (err: any) {
-      setProfErr(err?.message || 'OTP verification failed');
+      setProfErr(err?.message || 'That code did not match');
     }
   };
 
@@ -569,21 +577,49 @@ export default function BuyerPortalPage({
           <div className="text-xs text-gray-500">{t('noPricesEmpty')}</div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {mandis.slice(0, 8).map((m, idx) => (
-              <div
-                key={m.market_id || m.record_id || idx}
-                className="rounded-xl border border-[#E5E7EB] bg-[#F4F9F5] p-3 text-xs space-y-1"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-bold text-[#14291D] truncate">{m.market_name}</span>
-                  <SourceBadge source={(m.price_source || m.source || 'SAMPLE') as any} />
+            {mandis.slice(0, 8).map((m, idx) => {
+              const pricesObj = m?.prices && typeof m.prices === 'object' ? m.prices : {};
+              const gradeEntries = (['A', 'B', 'C'] as const)
+                .map((g) => ({ grade: g, info: pricesObj[g] }))
+                .filter((item) => item.info && item.info.price_per_kg_inr != null);
+              const firstGrade = gradeEntries[0];
+              const fallbackPrice = m?.modal_price_per_kg ?? m?.grade_a_price_inr ?? m?.price_per_kg_inr ?? null;
+              const badgeSource =
+                firstGrade?.info?.source || m?.price_source || m?.source || 'SAMPLE';
+              return (
+                <div
+                  key={m?.market_id || m?.record_id || idx}
+                  className="rounded-xl border border-[#E5E7EB] bg-[#F4F9F5] p-3 text-xs space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-[#14291D] truncate">
+                      {m?.name || m?.market_name || 'Market'}
+                    </span>
+                    <SourceBadge source={badgeSource as any} />
+                  </div>
+                  <div className="text-gray-600">
+                    {m?.district || m?.location || ''}
+                    {m?.distance_km != null ? ` · ${m.distance_km} km` : ''}
+                  </div>
+                  {gradeEntries.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5 pt-0.5">
+                      {gradeEntries.map(({ grade: gr, info }) => (
+                        <span
+                          key={gr}
+                          className="px-2 py-0.5 rounded-lg bg-white border border-[#E5E7EB] font-bold text-[#1B9A46]"
+                        >
+                          {gradeLabel(gr)}: ₹{info.price_per_kg_inr}/kg
+                        </span>
+                      ))}
+                    </div>
+                  ) : fallbackPrice != null ? (
+                    <div className="font-bold text-[#1B9A46]">₹{fallbackPrice}/kg</div>
+                  ) : (
+                    <div className="text-[11px] text-gray-500">{t('noPricesEmpty')}</div>
+                  )}
                 </div>
-                <div className="text-gray-600">{m.district}</div>
-                <div className="font-bold text-[#1B9A46]">
-                  ₹{m.modal_price_per_kg ?? m.grade_a_price_inr ?? 0}/kg
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

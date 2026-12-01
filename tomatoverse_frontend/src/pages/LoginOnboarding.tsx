@@ -168,7 +168,7 @@ export default function LoginOnboarding({
       setStoredToken(res.access_token);
       onAuthenticated(res.access_token, res.user);
     } catch (err: any) {
-      setError(err?.message || 'Login failed');
+      setError(err?.message || 'Could not sign in. Please check your mobile number and password.');
     } finally {
       setBusy(false);
     }
@@ -213,7 +213,7 @@ export default function LoginOnboarding({
       setStoredToken(res.access_token);
       onAuthenticated(res.access_token, res.user);
     } catch (err: any) {
-      setError(err?.message || 'Registration failed');
+      setError(err?.message || 'Could not create your account. Please try again.');
     } finally {
       setBusy(false);
     }
@@ -244,7 +244,7 @@ export default function LoginOnboarding({
       setSuccessMsg(res.message);
       setForgotStep('verify');
     } catch (err: any) {
-      setError(err?.message || 'Could not send OTP');
+      setError(err?.message || 'Could not send code (OTP). Please try again.');
     } finally {
       setBusy(false);
     }
@@ -256,7 +256,7 @@ export default function LoginOnboarding({
     setSuccessMsg(null);
     const mobile = normalizeMobileClient(forgotMobile);
     if (!mobile || !/^\d{6}$/.test(forgotOtp.trim())) {
-      setError('Enter the 6-digit OTP.');
+      setError('Please enter the 6-digit code (OTP).');
       return;
     }
     setBusy(true);
@@ -266,9 +266,9 @@ export default function LoginOnboarding({
         body: JSON.stringify({ mobile_number: mobile, otp: forgotOtp.trim() })
       });
       setForgotStep('reset');
-      setSuccessMsg('OTP verified. Set your new password.');
+      setSuccessMsg('Code checked! Now choose your new password.');
     } catch (err: any) {
-      setError(err?.message || 'OTP verification failed');
+      setError(err?.message || 'That code did not match. Please try again.');
     } finally {
       setBusy(false);
     }
@@ -301,7 +301,7 @@ export default function LoginOnboarding({
           confirm_password: forgotConfirmPw
         })
       });
-      setSuccessMsg(res.message || 'Password updated. Please log in.');
+      setSuccessMsg(res.message || 'Password changed! Please sign in now.');
       setMode('login');
       setForgotStep('request');
       setLoginMobile(mobile);
@@ -311,7 +311,7 @@ export default function LoginOnboarding({
       setDevOtpHint(null);
       setSmsBanner(null);
     } catch (err: any) {
-      setError(err?.message || 'Password reset failed');
+      setError(err?.message || 'Could not reset password. Please try again.');
     } finally {
       setBusy(false);
     }
@@ -345,7 +345,7 @@ export default function LoginOnboarding({
       });
       onLegacySetupComplete?.(res.user);
     } catch (err: any) {
-      setError(err?.message || 'Could not update mobile number');
+      setError(err?.message || 'Could not save mobile number. Please try again.');
     } finally {
       setBusy(false);
     }
@@ -376,7 +376,7 @@ export default function LoginOnboarding({
           <div className="rounded-xl bg-amber-50 border border-amber-200 p-3.5 flex items-start gap-2.5">
             <ShieldCheck className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
             <div className="text-xs text-amber-900 space-y-1">
-              <div className="font-bold">Complete One-Time Mobile Security Setup</div>
+              <div className="font-bold">Finish Setting Up Your Account</div>
               <div>
                 Welcome, <span className="font-semibold">{legacySetupUser.name}</span>. Add your 10-digit mobile number and set a password to protect your account.
               </div>

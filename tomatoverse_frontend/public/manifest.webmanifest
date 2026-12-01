@@ -1,7 +1,7 @@
 {
   "name": "HARVESTIQ",
   "short_name": "HARVESTIQ",
-  "description": "HARVESTIQ — Smart Tomato Post-Harvest Intelligence Platform for Farmers and Buyers.",
+  "description": "HARVESTIQ — Simple Crop Harvest, Storage, and Selling Help for Farmers and Buyers.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#F4F9F5",

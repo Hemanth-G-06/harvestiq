@@ -18,7 +18,7 @@ export const WaterfallChart: React.FC<{ market: MarketNetReturn }> = ({ market }
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
         <div>
           <h4 className="font-extrabold text-[#14291D] text-base">
-            Net-Return Breakdown — {market.name || market.market_name}
+            Your Profit Breakdown — {market.name || market.market_name}
           </h4>
           <p className="text-xs text-[#64748B]">
             {market.quantity_kg} kg (Grade {market.grade}) · {market.distance_km} km ·{' '}

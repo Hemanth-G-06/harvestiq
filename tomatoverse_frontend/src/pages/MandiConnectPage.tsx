@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { TrendingUp, Users, Plus, AlertTriangle, CheckCircle2, Info } from 'lucide-react';
+import { TrendingUp, Users, Plus, AlertTriangle, CheckCircle2, Info, Phone, Lock } from 'lucide-react';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import { apiFetch } from '../lib/api';
 import { SourceBadge } from '../components/SourceBadge';
@@ -78,7 +78,7 @@ export const MandiConnectPage: React.FC<{ user: UserProfile }> = ({ user }) => {
       setBatches(batRes.batches || []);
       if (!oBuyerId && bRes.buyers?.length > 0) setOBuyerId(bRes.buyers[0].buyer_id);
     } catch (e: any) {
-      setErr(e.message || 'Failed to load MandiConnect data');
+      setErr(e.message || 'Could not load market prices and buyers');
     }
   };
 
@@ -96,7 +96,7 @@ export const MandiConnectPage: React.FC<{ user: UserProfile }> = ({ user }) => {
       setCalcResult(res);
       setSelectedWaterfall(res.best_net_option || res.options?.[0] || null);
     } catch (e: any) {
-      setErr(e.message || 'Net return calculation failed');
+      setErr(e.message || 'Could not calculate your profit');
     }
   };
 
@@ -120,7 +120,7 @@ export const MandiConnectPage: React.FC<{ user: UserProfile }> = ({ user }) => {
           price_per_kg_inr: parseFloat(mpPrice) || 20
         })
       });
-      setMsg('Manual mandi price recorded (MANUAL badge).');
+      setMsg('Market price saved.');
       setShowManualPrice(false);
       await loadAll();
     } catch (e: any) {
@@ -145,7 +145,7 @@ export const MandiConnectPage: React.FC<{ user: UserProfile }> = ({ user }) => {
           accepted_quantity_kg: parseFloat(bQty) || 200
         })
       });
-      setMsg(`Buyer "${res.buyer.name}" registered.`);
+      setMsg(`Buyer "${res.buyer.name}" added.`);
       setBName('');
       setBContact('');
       setShowBuyerForm(false);
@@ -170,7 +170,7 @@ export const MandiConnectPage: React.FC<{ user: UserProfile }> = ({ user }) => {
           pickup_terms: oTerms
         })
       });
-      setMsg('Buyer offer submitted.');
+      setMsg('Buyer offer added.');
       setShowOfferForm(false);
       await loadAll();
     } catch (e: any) {
@@ -195,10 +195,10 @@ export const MandiConnectPage: React.FC<{ user: UserProfile }> = ({ user }) => {
           asking_price_per_kg_inr: askPrice
         })
       });
-      setMsg(publish ? `Batch "${b.batch_name}" published for buyers.` : `Batch "${b.batch_name}" unpublished.`);
+      setMsg(publish ? `Crop batch "${b.batch_name}" is now visible to buyers.` : `Crop batch "${b.batch_name}" is now hidden from buyers.`);
       await loadAll();
     } catch (e: any) {
-      setErr(e.message || 'Could not update batch visibility');
+      setErr(e.message || 'Could not update listing');
     }
   };
 
@@ -222,7 +222,7 @@ export const MandiConnectPage: React.FC<{ user: UserProfile }> = ({ user }) => {
             : {})
         })
       });
-      setMsg(`Offer ${action}ed successfully.`);
+      setMsg(action === 'accept' ? 'Offer accepted.' : action === 'reject' ? 'Offer declined.' : 'New price sent to buyer.');
       setCounterDraft(null);
       await loadAll();
     } catch (e: any) {
@@ -241,9 +241,9 @@ export const MandiConnectPage: React.FC<{ user: UserProfile }> = ({ user }) => {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-bold text-[#14291D]">MandiConnect — Prices, Buyers, Offers & Net Return</h2>
+          <h2 className="text-lg font-bold text-[#14291D]">MandiConnect — Market Prices, Buyers & Real Profit</h2>
           <p className="text-xs text-[#64748B]">
-            SampleProvider + ManualProvider + AgmarknetProvider stub. Net Return = Selling Price − Transport − Commission − Quality Discount.
+            Compare mandi prices and buyer offers. Real Profit = Selling Price minus Transport, Commission, and Quality Cuts.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -252,21 +252,21 @@ export const MandiConnectPage: React.FC<{ user: UserProfile }> = ({ user }) => {
               onClick={() => setShowManualPrice((v) => !v)}
               className="px-3.5 py-2.5 rounded-xl bg-[#1B9A46] hover:bg-[#158039] text-white font-semibold text-xs flex items-center gap-1.5 tap-target"
             >
-              <Plus className="w-4 h-4" /> Enter Manual Price
+              <Plus className="w-4 h-4" /> Add Market Price
             </button>
           )}
           <button
             onClick={() => setShowBuyerForm((v) => !v)}
             className="px-3.5 py-2.5 rounded-xl border border-[#E5E7EB] bg-white text-[#14291D] font-semibold text-xs flex items-center gap-1.5 tap-target"
           >
-            <Users className="w-4 h-4 text-[#1B9A46]" /> Register Buyer
+            <Users className="w-4 h-4 text-[#1B9A46]" /> Add a Buyer
           </button>
           {(user.role === 'buyer' || user.role === 'admin') && (
             <button
               onClick={() => setShowOfferForm((v) => !v)}
               className="px-3.5 py-2.5 rounded-xl bg-[#14291D] text-white font-semibold text-xs flex items-center gap-1.5 tap-target"
             >
-              <Plus className="w-4 h-4" /> Submit Offer
+              <Plus className="w-4 h-4" /> Add Buyer Offer
             </button>
           )}
         </div>
@@ -276,7 +276,7 @@ export const MandiConnectPage: React.FC<{ user: UserProfile }> = ({ user }) => {
       <div className="p-3.5 rounded-xl bg-[#F4F9F5] border border-[#E5E7EB] text-xs text-[#14291D] flex flex-wrap items-center justify-between gap-2">
         <span className="flex items-center gap-2">
           <Info className="w-4 h-4 text-[#1B9A46] shrink-0" />
-          <b>AgmarknetProvider:</b> {marketsData?.agmarknet?.message || 'Not connected until verified credentials are set.'}
+          <b>Gov. Mandi Feed (Agmarknet):</b> {marketsData?.agmarknet?.message || 'Not connected until verified credentials are set.'}
         </span>
         <span className="px-2.5 py-0.5 rounded-full bg-white border border-[#E5E7EB] font-bold uppercase text-[10px]">
           {marketsData?.agmarknet?.status || 'not_connected'}
@@ -305,7 +305,7 @@ export const MandiConnectPage: React.FC<{ user: UserProfile }> = ({ user }) => {
           </select>
           <input type="number" step="0.5" value={mpPrice} onChange={(e) => setMpPrice(e.target.value)} placeholder="₹/kg" className="p-2.5 rounded-xl border border-[#E5E7EB]" />
           <button type="submit" className="py-2.5 rounded-xl bg-[#1B9A46] text-white font-semibold">
-            Save MANUAL Price
+            Save Market Price
           </button>
         </form>
       )}
@@ -313,17 +313,17 @@ export const MandiConnectPage: React.FC<{ user: UserProfile }> = ({ user }) => {
       {/* Register Buyer Form */}
       {showBuyerForm && (
         <form onSubmit={submitBuyer} className="bg-white rounded-2xl border border-[#E5E7EB] p-4 shadow-sm space-y-3 text-xs">
-          <h3 className="font-bold text-sm text-[#14291D]">Register Buyer</h3>
+          <h3 className="font-bold text-sm text-[#14291D]">Add Buyer Details</h3>
           <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
             <input required value={bName} onChange={(e) => setBName(e.target.value)} placeholder="Buyer Name" className="p-2.5 rounded-xl border border-[#E5E7EB]" />
             <input required value={bType} onChange={(e) => setBType(e.target.value)} placeholder="Type (hotel/processor/wholesaler)" className="p-2.5 rounded-xl border border-[#E5E7EB]" />
             <input required value={bContact} onChange={(e) => setBContact(e.target.value)} placeholder="Phone (+91...)" className="p-2.5 rounded-xl border border-[#E5E7EB]" />
-            <input required value={bLocation} onChange={(e) => setBLocation(e.target.value)} placeholder="Location" className="p-2.5 rounded-xl border border-[#E5E7EB]" />
-            <input type="number" value={bDistKm} onChange={(e) => setBDistKm(e.target.value)} placeholder="Dist km" className="p-2.5 rounded-xl border border-[#E5E7EB]" />
-            <input type="number" value={bQty} onChange={(e) => setBQty(e.target.value)} placeholder="Accepted kg" className="p-2.5 rounded-xl border border-[#E5E7EB]" />
+            <input required value={bLocation} onChange={(e) => setBLocation(e.target.value)} placeholder="Place / Market" className="p-2.5 rounded-xl border border-[#E5E7EB]" />
+            <input type="number" value={bDistKm} onChange={(e) => setBDistKm(e.target.value)} placeholder="Distance (km)" className="p-2.5 rounded-xl border border-[#E5E7EB]" />
+            <input type="number" value={bQty} onChange={(e) => setBQty(e.target.value)} placeholder="Kg they can buy" className="p-2.5 rounded-xl border border-[#E5E7EB]" />
           </div>
           <button type="submit" className="px-4 py-2.5 rounded-xl bg-[#1B9A46] text-white font-semibold">
-            Register Buyer
+            Save Buyer
           </button>
         </form>
       )}
@@ -331,7 +331,7 @@ export const MandiConnectPage: React.FC<{ user: UserProfile }> = ({ user }) => {
       {/* Submit Offer Form */}
       {showOfferForm && (
         <form onSubmit={submitOffer} className="bg-white rounded-2xl border border-[#E5E7EB] p-4 shadow-sm space-y-3 text-xs">
-          <h3 className="font-bold text-sm text-[#14291D]">Submit Buyer Offer</h3>
+          <h3 className="font-bold text-sm text-[#14291D]">Add Buyer Offer</h3>
           <div className="grid grid-cols-1 sm:grid-cols-5 gap-2.5">
             <select value={oBuyerId} onChange={(e) => setOBuyerId(e.target.value)} className="p-2.5 rounded-xl border border-[#E5E7EB]">
               {buyers.map((b) => (
@@ -344,15 +344,15 @@ export const MandiConnectPage: React.FC<{ user: UserProfile }> = ({ user }) => {
               <option value="C">Grade C</option>
             </select>
             <input type="number" step="0.5" value={oPrice} onChange={(e) => setOPrice(e.target.value)} placeholder="Price ₹/kg" className="p-2.5 rounded-xl border border-[#E5E7EB]" />
-            <input type="number" value={oQty} onChange={(e) => setOQty(e.target.value)} placeholder="Qty kg" className="p-2.5 rounded-xl border border-[#E5E7EB]" />
+            <input type="number" value={oQty} onChange={(e) => setOQty(e.target.value)} placeholder="Weight (kg)" className="p-2.5 rounded-xl border border-[#E5E7EB]" />
             <select value={oTerms} onChange={(e) => setOTerms(e.target.value)} className="p-2.5 rounded-xl border border-[#E5E7EB]">
-              <option value="farm_pickup">Farm Pickup (₹0 transport)</option>
-              <option value="buyer_hub">Deliver to Buyer Hub</option>
-              <option value="mandi_drop">Mandi Drop</option>
+              <option value="farm_pickup">Buyer Picks Up from Farm (₹0 transport)</option>
+              <option value="buyer_hub">Deliver to Buyer Shop</option>
+              <option value="mandi_drop">Drop at Mandi</option>
             </select>
           </div>
           <button type="submit" className="px-4 py-2.5 rounded-xl bg-[#14291D] text-white font-semibold">
-            Post Buyer Offer
+            Save Offer
           </button>
         </form>
       )}
@@ -361,13 +361,13 @@ export const MandiConnectPage: React.FC<{ user: UserProfile }> = ({ user }) => {
       <div className="bg-white rounded-2xl border border-[#E5E7EB] p-5 shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className="font-bold text-base text-[#14291D] flex items-center gap-2">
-            <TrendingUp className="w-5 h-5 text-[#1B9A46]" /> Regional Mandis & Prices
+            <TrendingUp className="w-5 h-5 text-[#1B9A46]" /> Nearby Mandis & Today's Prices
           </h3>
           <div className="flex flex-wrap gap-2 text-xs">
             <input
               value={locationFilter}
               onChange={(e) => setLocationFilter(e.target.value)}
-              placeholder="Filter location (Mysuru, Bengaluru...)"
+              placeholder="Search place (Mysuru, Bengaluru...)"
               className="p-2 rounded-xl border border-[#E5E7EB]"
             />
             <select value={marketFilter} onChange={(e) => setMarketFilter(e.target.value)} className="p-2 rounded-xl border border-[#E5E7EB]">
@@ -377,7 +377,7 @@ export const MandiConnectPage: React.FC<{ user: UserProfile }> = ({ user }) => {
               ))}
             </select>
             <select value={gradeFilter} onChange={(e) => setGradeFilter(e.target.value)} className="p-2 rounded-xl border border-[#E5E7EB]">
-              <option value="">All Grades</option>
+              <option value="">All Quality Grades</option>
               <option value="A">Grade A</option>
               <option value="B">Grade B</option>
               <option value="C">Grade C</option>
@@ -394,7 +394,7 @@ export const MandiConnectPage: React.FC<{ user: UserProfile }> = ({ user }) => {
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <div className="font-bold text-sm text-[#14291D]">{m.name}</div>
-                    <div className="text-[#64748B]">{m.district} · {m.distance_km} km · Comm {m.commission_pct}%</div>
+                    <div className="text-[#64748B]">{m.district} · {m.distance_km} km · Fee {m.commission_pct}%</div>
                   </div>
                 </div>
                 {hasPrices ? (
@@ -411,7 +411,7 @@ export const MandiConnectPage: React.FC<{ user: UserProfile }> = ({ user }) => {
                   </div>
                 ) : (
                   <div className="p-2.5 rounded-lg bg-white border border-dashed border-[#E5E7EB] text-[#64748B]">
-                    No prices entered yet (enter MANUAL price or enable Admin Test Mode).
+                    No prices added yet. Tap "Add Market Price" above to enter today's rate.
                   </div>
                 )}
               </div>
@@ -422,7 +422,7 @@ export const MandiConnectPage: React.FC<{ user: UserProfile }> = ({ user }) => {
         {/* Price History Trend Chart */}
         {chartRows.length > 0 && (
           <div className="pt-3 border-t border-[#E5E7EB]">
-            <h4 className="font-bold text-sm text-[#14291D] mb-2">Timestamped Price History Trend</h4>
+            <h4 className="font-bold text-sm text-[#14291D] mb-2">Past Price Trend</h4>
             <div className="h-52 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={chartRows}>
@@ -441,10 +441,10 @@ export const MandiConnectPage: React.FC<{ user: UserProfile }> = ({ user }) => {
 
       {/* Buyer Offers Side-by-Side Comparison */}
       <div className="bg-white rounded-2xl border border-[#E5E7EB] p-5 shadow-sm space-y-3">
-        <h3 className="font-bold text-base text-[#14291D]">Open Buyer Offers (Side-by-Side Comparison)</h3>
+        <h3 className="font-bold text-base text-[#14291D]">Buyer Offers (Compare Side by Side)</h3>
         {offers.length === 0 ? (
           <div className="text-xs text-[#64748B] p-4 rounded-xl border border-dashed border-[#E5E7EB] text-center">
-            No open buyer offers yet. Buyers or Admin can submit offers above, or enable Test Mode.
+            No buyer offers yet. Buyers can send offers when you list your harvest below.
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -484,12 +484,12 @@ export const MandiConnectPage: React.FC<{ user: UserProfile }> = ({ user }) => {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="bg-white rounded-2xl border border-[#E5E7EB] p-5 shadow-sm space-y-3">
           <div className="flex items-center justify-between">
-            <h3 className="font-bold text-base text-[#14291D]">Publish Batches for Buyers</h3>
-            <span className="text-[11px] font-semibold text-[#64748B]">Buyer Marketplace</span>
+            <h3 className="font-bold text-base text-[#14291D]">List Your Harvest for Buyers</h3>
+            <span className="text-[11px] font-semibold text-[#64748B]">Direct Buyer Sale</span>
           </div>
           {batches.filter((b) => b.status === 'active' || b.status === 'partial').length === 0 ? (
             <div className="text-xs text-[#64748B] p-4 rounded-xl border border-dashed border-[#E5E7EB]">
-              No active/partial batches available to publish.
+              No crop batches ready to list right now.
             </div>
           ) : (
             <div className="space-y-3">
@@ -501,18 +501,18 @@ export const MandiConnectPage: React.FC<{ user: UserProfile }> = ({ user }) => {
                     <div key={b.batch_id} className="p-3.5 rounded-xl border border-[#E5E7EB] bg-[#F4F9F5]/60 space-y-2 text-xs">
                       <div className="flex items-center justify-between gap-2">
                         <div>
-                          <div className="font-bold text-[#14291D]">{b.batch_name} ({b.grade})</div>
-                          <div className="text-[#64748B]">Available: {b.remaining_weight_kg} kg · {b.variety}</div>
+                          <div className="font-bold text-[#14291D]">{b.batch_name} (Grade {b.grade})</div>
+                          <div className="text-[#64748B]">Weight Left: {b.remaining_weight_kg} kg · {b.variety}</div>
                         </div>
                         <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${isPub ? 'bg-emerald-100 text-emerald-800' : 'bg-stone-200 text-stone-700'}`}>
-                          {isPub ? 'Published' : 'Private'}
+                          {isPub ? 'Visible to Buyers' : 'Hidden'}
                         </span>
                       </div>
                       <div className="grid grid-cols-2 gap-2">
                         <input
                           type="number"
                           step="0.5"
-                          placeholder={`Ask ₹/kg (${b.asking_price_per_kg_inr ?? 'optional'})`}
+                          placeholder={`Your Price ₹/kg (${b.asking_price_per_kg_inr ?? 'optional'})`}
                           value={publishPriceMap[b.batch_id] ?? (b.asking_price_per_kg_inr ? String(b.asking_price_per_kg_inr) : '')}
                           onChange={(e) => setPublishPriceMap((p) => ({ ...p, [b.batch_id]: e.target.value }))}
                           className="p-2 rounded-lg border border-[#E5E7EB] bg-white"
@@ -520,7 +520,7 @@ export const MandiConnectPage: React.FC<{ user: UserProfile }> = ({ user }) => {
                         <input
                           type="number"
                           step="1"
-                          placeholder={`Qty kg (${b.remaining_weight_kg})`}
+                          placeholder={`Weight kg (${b.remaining_weight_kg})`}
                           value={publishQtyMap[b.batch_id] ?? (b.published_quantity_kg ? String(b.published_quantity_kg) : String(b.remaining_weight_kg))}
                           onChange={(e) => setPublishQtyMap((p) => ({ ...p, [b.batch_id]: e.target.value }))}
                           className="p-2 rounded-lg border border-[#E5E7EB] bg-white"
@@ -532,7 +532,7 @@ export const MandiConnectPage: React.FC<{ user: UserProfile }> = ({ user }) => {
                           onClick={() => void togglePublishBatch(b, true)}
                           className="flex-1 py-2 rounded-lg bg-[#1B9A46] hover:bg-[#158038] text-white font-semibold"
                         >
-                          {isPub ? 'Update Listing' : 'Publish for Buyers'}
+                          {isPub ? 'Update Price / Weight' : 'Show to Buyers'}
                         </button>
                         {isPub && (
                           <button
@@ -540,7 +540,7 @@ export const MandiConnectPage: React.FC<{ user: UserProfile }> = ({ user }) => {
                             onClick={() => void togglePublishBatch(b, false)}
                             className="px-3 py-2 rounded-lg border border-stone-300 text-stone-700 font-semibold hover:bg-stone-100"
                           >
-                            Unpublish
+                            Hide
                           </button>
                         )}
                       </div>
@@ -553,12 +553,12 @@ export const MandiConnectPage: React.FC<{ user: UserProfile }> = ({ user }) => {
 
         <div className="bg-white rounded-2xl border border-[#E5E7EB] p-5 shadow-sm space-y-3">
           <div className="flex items-center justify-between">
-            <h3 className="font-bold text-base text-[#14291D]">Incoming Buyer Offers</h3>
+            <h3 className="font-bold text-base text-[#14291D]">Offers from Buyers</h3>
             <span className="text-[11px] font-semibold text-[#1B9A46]">{farmerOffers.length} total</span>
           </div>
           {farmerOffers.length === 0 ? (
             <div className="text-xs text-[#64748B] p-4 rounded-xl border border-dashed border-[#E5E7EB]">
-              No incoming buyer offers yet. Publish a batch to start receiving offers.
+              No buyer offers yet. List a crop batch on the left to get offers from buyers.
             </div>
           ) : (
             <div className="space-y-3">
@@ -581,6 +581,32 @@ export const MandiConnectPage: React.FC<{ user: UserProfile }> = ({ user }) => {
                       {fo.status}
                     </span>
                   </div>
+                  {fo.status === 'accepted' ? (
+                    <div className="rounded-lg bg-emerald-50 border border-emerald-200 p-2.5 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-emerald-950">
+                        <Phone className="w-3.5 h-3.5 text-[#1B9A46] shrink-0" />
+                        <div>
+                          <div className="text-[11px] font-semibold text-emerald-800">Buyer&apos;s Phone Number</div>
+                          <div className="font-bold text-xs text-[#14291D]">
+                            {fo.buyer_contact ? fo.buyer_contact : 'Phone number not provided by buyer'}
+                          </div>
+                        </div>
+                      </div>
+                      {fo.buyer_contact && (
+                        <a
+                          href={`tel:${String(fo.buyer_contact).replace(/[^\d+]/g, '')}`}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1B9A46] hover:bg-[#158038] text-white font-semibold text-xs"
+                        >
+                          <Phone className="w-3.5 h-3.5" /> Call
+                        </a>
+                      )}
+                    </div>
+                  ) : (fo.status === 'pending' || fo.status === 'open' || fo.status === 'countered') ? (
+                    <div className="rounded-lg bg-amber-50 border border-amber-200 px-2.5 py-1.5 text-[11px] text-amber-900 flex items-center gap-1.5">
+                      <Lock className="w-3 h-3 shrink-0" />
+                      <span>Buyer&apos;s phone number is shown only after you accept this offer.</span>
+                    </div>
+                  ) : null}
                   {(fo.status === 'pending' || fo.status === 'open') && (
                     <div className="flex flex-wrap gap-2 pt-1">
                       <button
@@ -588,14 +614,14 @@ export const MandiConnectPage: React.FC<{ user: UserProfile }> = ({ user }) => {
                         onClick={() => void respondToBuyerOffer(fo.offer_id, 'accept')}
                         className="px-3 py-1.5 rounded-lg bg-[#1B9A46] text-white font-semibold"
                       >
-                        Accept Offer
+                        Accept
                       </button>
                       <button
                         type="button"
                         onClick={() => void respondToBuyerOffer(fo.offer_id, 'reject')}
                         className="px-3 py-1.5 rounded-lg bg-red-600 text-white font-semibold"
                       >
-                        Reject
+                        Decline
                       </button>
                       <button
                         type="button"
@@ -609,7 +635,7 @@ export const MandiConnectPage: React.FC<{ user: UserProfile }> = ({ user }) => {
                         }
                         className="px-3 py-1.5 rounded-lg border border-[#14291D] text-[#14291D] font-semibold"
                       >
-                        Counter
+                        Give New Price
                       </button>
                     </div>
                   )}
@@ -621,7 +647,7 @@ export const MandiConnectPage: React.FC<{ user: UserProfile }> = ({ user }) => {
                           step="0.5"
                           value={counterDraft.price}
                           onChange={(e) => setCounterDraft((d) => d && { ...d, price: e.target.value })}
-                          placeholder="Counter ₹/kg"
+                          placeholder="Your price ₹/kg"
                           className="p-1.5 rounded border bg-white"
                         />
                         <input
@@ -629,7 +655,7 @@ export const MandiConnectPage: React.FC<{ user: UserProfile }> = ({ user }) => {
                           step="1"
                           value={counterDraft.qty}
                           onChange={(e) => setCounterDraft((d) => d && { ...d, qty: e.target.value })}
-                          placeholder="Qty kg"
+                          placeholder="Weight kg"
                           className="p-1.5 rounded border bg-white"
                         />
                       </div>
@@ -637,7 +663,7 @@ export const MandiConnectPage: React.FC<{ user: UserProfile }> = ({ user }) => {
                         type="text"
                         value={counterDraft.note}
                         onChange={(e) => setCounterDraft((d) => d && { ...d, note: e.target.value })}
-                        placeholder="Note to buyer (optional)"
+                        placeholder="Message for buyer (optional)"
                         className="w-full p-1.5 rounded border bg-white"
                       />
                       <div className="flex gap-2">
@@ -653,7 +679,7 @@ export const MandiConnectPage: React.FC<{ user: UserProfile }> = ({ user }) => {
                           }}
                           className="px-3 py-1 rounded bg-[#14291D] text-white font-semibold"
                         >
-                          Send Counter
+                          Send New Price
                         </button>
                         <button
                           type="button"
@@ -676,28 +702,28 @@ export const MandiConnectPage: React.FC<{ user: UserProfile }> = ({ user }) => {
       <div className="bg-white rounded-2xl border border-[#E5E7EB] p-5 shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="font-bold text-base text-[#14291D]">Net-Return Calculator</h3>
-            <p className="text-xs text-[#64748B]">Compare mandis & buyer offers after transport, commission, and quality discount.</p>
+            <h3 className="font-bold text-base text-[#14291D]">Check Your Real Profit</h3>
+            <p className="text-xs text-[#64748B]">See how much money you take home after transport, mandi fee, and quality cuts.</p>
           </div>
           <SourceBadge source="ESTIMATE" />
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
           <div>
-            <label className="font-semibold text-[#14291D]">Batch (Optional)</label>
+            <label className="font-semibold text-[#14291D]">Crop Batch (Optional)</label>
             <select value={calcBatchId} onChange={(e) => setCalcBatchId(e.target.value)} className="mt-1 w-full p-2.5 rounded-xl border border-[#E5E7EB]">
-              <option value="">Custom Load</option>
+              <option value="">Enter Weight Myself</option>
               {batches.map((b) => (
                 <option key={b.batch_id} value={b.batch_id}>{b.batch_name} ({b.remaining_weight_kg} kg)</option>
               ))}
             </select>
           </div>
           <div>
-            <label className="font-semibold text-[#14291D]">Quantity (kg)</label>
+            <label className="font-semibold text-[#14291D]">Weight (kg)</label>
             <input type="number" disabled={Boolean(calcBatchId)} value={calcQty} onChange={(e) => setCalcQty(e.target.value)} className="mt-1 w-full p-2.5 rounded-xl border border-[#E5E7EB] disabled:bg-stone-100" />
           </div>
           <div>
-            <label className="font-semibold text-[#14291D]">Grade</label>
+            <label className="font-semibold text-[#14291D]">Quality Grade</label>
             <select disabled={Boolean(calcBatchId)} value={calcGrade} onChange={(e) => setCalcGrade(e.target.value)} className="mt-1 w-full p-2.5 rounded-xl border border-[#E5E7EB] disabled:bg-stone-100">
               <option value="A">Grade A</option>
               <option value="B">Grade B</option>
@@ -705,7 +731,7 @@ export const MandiConnectPage: React.FC<{ user: UserProfile }> = ({ user }) => {
             </select>
           </div>
           <div>
-            <label className="font-semibold text-[#14291D]">Freshness Risk</label>
+            <label className="font-semibold text-[#14291D]">Spoilage Risk</label>
             <select disabled={Boolean(calcBatchId)} value={calcRisk} onChange={(e) => setCalcRisk(e.target.value)} className="mt-1 w-full p-2.5 rounded-xl border border-[#E5E7EB] disabled:bg-stone-100">
               <option value="Low">Low</option>
               <option value="Medium">Medium</option>
@@ -738,12 +764,12 @@ export const MandiConnectPage: React.FC<{ user: UserProfile }> = ({ user }) => {
                 <div>
                   <div className="font-bold text-[#14291D]">{opt.name}</div>
                   <div className="text-[#64748B]">
-                    Gross ₹{opt.selling_price_per_kg}/kg · Transport ₹{opt.transport_cost_inr} · Comm ₹{opt.commission_inr}
+                    Sale Price ₹{opt.selling_price_per_kg}/kg · Transport ₹{opt.transport_cost_inr} · Fee ₹{opt.commission_inr}
                   </div>
                 </div>
                 <div className="text-right">
                   <div className="font-extrabold text-sm text-[#1B9A46]">₹{opt.net_return_total_inr}</div>
-                  <div className="text-[11px] text-[#64748B]">₹{opt.net_return_per_kg}/kg net</div>
+                  <div className="text-[11px] text-[#64748B]">₹{opt.net_return_per_kg}/kg profit</div>
                 </div>
               </button>
             ))}
