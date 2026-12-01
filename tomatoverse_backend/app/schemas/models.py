@@ -19,6 +19,11 @@ class UserRole(str, Enum):
     ADMIN = "admin"
 
 
+class PublicUserRole(str, Enum):
+    FARMER = "farmer"
+    BUYER = "buyer"
+
+
 class MoistureSensorType(str, Enum):
     UNCONFIGURED = "unconfigured"
     SOIL_PREHARVEST = "soil_preharvest"
@@ -34,34 +39,74 @@ class RipenessStage(str, Enum):
     RED = "red"
 
 
-class PhoneOtpRequest(BaseModel):
-    phone: str = Field(..., min_length=8, max_length=18)
+# ---- Auth: Mobile + Password + Forgot Password OTP ----
+
+class MobileRegisterRequest(BaseModel):
+    full_name: str = Field(..., min_length=2, max_length=100)
+    mobile_number: str = Field(..., min_length=10, max_length=18)
+    password: str = Field(..., min_length=8, max_length=100)
+    confirm_password: str = Field(..., min_length=8, max_length=100)
+    district: str = Field(..., min_length=2, max_length=80)
+    state: str = Field(..., min_length=2, max_length=80)
+    role: PublicUserRole
+    preferred_language: str = Field(default="en", max_length=8)
 
 
-class PhoneOtpVerify(BaseModel):
-    phone: str = Field(..., min_length=8, max_length=18)
-    otp: str = Field(..., min_length=4, max_length=8)
-    role: UserRole = UserRole.FARMER
+class MobileLoginRequest(BaseModel):
+    mobile_number: str = Field(..., min_length=10, max_length=18)
+    password: str = Field(..., min_length=1, max_length=100)
+    role: PublicUserRole
 
 
-class EmailAuthRequest(BaseModel):
-    email: str = Field(..., min_length=5, max_length=120)
-    password: str = Field(..., min_length=4, max_length=100)
-    name: Optional[str] = Field(default=None, max_length=100)
-    role: UserRole = UserRole.FARMER
-    is_signup: bool = False
+class ForgotPasswordRequest(BaseModel):
+    mobile_number: str = Field(..., min_length=10, max_length=18)
+
+
+class ForgotPasswordVerify(BaseModel):
+    mobile_number: str = Field(..., min_length=10, max_length=18)
+    otp: str = Field(..., min_length=6, max_length=6)
+
+
+class ForgotPasswordReset(BaseModel):
+    mobile_number: str = Field(..., min_length=10, max_length=18)
+    otp: str = Field(..., min_length=6, max_length=6)
+    new_password: str = Field(..., min_length=8, max_length=100)
+    confirm_password: str = Field(..., min_length=8, max_length=100)
+
+
+class LegacyMobileSetupRequest(BaseModel):
+    mobile_number: str = Field(..., min_length=10, max_length=18)
+    password: str = Field(..., min_length=8, max_length=100)
+    confirm_password: str = Field(..., min_length=8, max_length=100)
 
 
 class ProfileUpdate(BaseModel):
     language: Optional[str] = None
+    preferred_language: Optional[str] = None
     name: Optional[str] = Field(default=None, min_length=1, max_length=100)
     village: Optional[str] = Field(default=None, max_length=100)
     district: Optional[str] = Field(default=None, max_length=100)
+    state: Optional[str] = Field(default=None, max_length=80)
     default_market_id: Optional[str] = None
     moisture_sensor_type: Optional[MoistureSensorType] = None
     moisture_prompt_answered: Optional[bool] = None
     onboarding_complete: Optional[bool] = None
     transport_rate_override_inr_km: Optional[float] = Field(default=None, ge=0.0, le=500.0)
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(..., min_length=1, max_length=100)
+    new_password: str = Field(..., min_length=8, max_length=100)
+    confirm_password: str = Field(..., min_length=8, max_length=100)
+
+
+class MobileChangeRequestOtp(BaseModel):
+    new_mobile_number: str = Field(..., min_length=10, max_length=18)
+
+
+class MobileChangeVerify(BaseModel):
+    new_mobile_number: str = Field(..., min_length=10, max_length=18)
+    otp: str = Field(..., min_length=6, max_length=6)
 
 
 # ---- Module 1: HarvestVision ----
@@ -73,6 +118,7 @@ class BatchCreateRequest(BaseModel):
     quantity_crates: int = Field(..., ge=1, le=500)
     initial_weight_kg: float = Field(..., gt=0.5, le=25000.0)
     location: str = Field(default="Varuna, Mysuru", min_length=2, max_length=120)
+    state: Optional[str] = Field(default=None, max_length=80)
     ripeness_stage: RipenessStage = RipenessStage.TURNING
     grade: str = Field(default="B", pattern=r"^[ABC]$")
     defect_pct: float = Field(default=0.0, ge=0.0, le=100.0)
@@ -100,6 +146,12 @@ class ManualGradeRequest(BaseModel):
     ripeness_stage: Optional[RipenessStage] = None
     defect_pct: Optional[float] = Field(default=None, ge=0.0, le=100.0)
     notes: Optional[str] = Field(default=None, max_length=300)
+
+
+class BatchPublishRequest(BaseModel):
+    published: bool
+    published_quantity_kg: Optional[float] = Field(default=None, gt=0.0, le=25000.0)
+    asking_price_per_kg_inr: Optional[float] = Field(default=None, gt=0.0, le=500.0)
 
 
 # ---- Protected Sensor Ingestion + Module 2: FreshGuard ----
@@ -174,15 +226,23 @@ class BuyerCreateRequest(BaseModel):
 
 
 class OfferCreateRequest(BaseModel):
-    buyer_id: str
+    buyer_id: Optional[str] = None
     batch_id: Optional[str] = None
     grade: str = Field(default="B", pattern=r"^[ABC]$")
     variety: str = Field(default="all", max_length=60)
     price_per_kg_inr: float = Field(..., gt=0.0, le=500.0)
     quantity_kg: float = Field(..., gt=0.0, le=50000.0)
     valid_until: str
-    pickup_terms: str = Field(default="farm_pickup", pattern=r"^(farm_pickup|mandi_drop|buyer_hub)$")
+    pickup_terms: str = Field(default="farm_pickup", pattern=r"^(farm_pickup|mandi_drop|buyer_hub|delivery)$")
     delivery_cost_inr: float = Field(default=0.0, ge=0.0, le=50000.0)
+    note: Optional[str] = Field(default=None, max_length=300)
+
+
+class OfferRespondRequest(BaseModel):
+    action: str = Field(..., pattern=r"^(accept|reject|counter)$")
+    counter_price_per_kg_inr: Optional[float] = Field(default=None, gt=0.0, le=500.0)
+    counter_quantity_kg: Optional[float] = Field(default=None, gt=0.0, le=50000.0)
+    counter_note: Optional[str] = Field(default=None, max_length=300)
 
 
 class NetReturnCalcRequest(BaseModel):

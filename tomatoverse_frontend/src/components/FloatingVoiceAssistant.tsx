@@ -1,234 +1,243 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Mic, MicOff, MessageCircle, Send, Volume2, X, Sparkles } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { MessageSquare, Mic, MicOff, Volume2, Send, X, Sparkles } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { apiFetch } from '../lib/api';
-import { SPEECH_LOCALES, useT } from '../i18n';
+import { IS_RTL, SPEECH_LOCALES } from '../i18n';
+import { SourceBadge } from './SourceBadge';
 import type { Language } from '../lib/types';
 
-interface Message {
+interface Msg {
   role: 'user' | 'assistant';
   text: string;
-  suggestions?: string[];
+  source?: string;
 }
 
-export const FloatingVoiceAssistant: React.FC<{
+interface Props {
   language: Language;
-  selectedBatchId?: string | null;
-}> = ({ language, selectedBatchId }) => {
-  const t = useT(language);
+  userRole?: 'farmer' | 'buyer' | 'admin';
+  onBatchFocus?: (batchId: string) => void;
+}
+
+export default function FloatingVoiceAssistant({ language, userRole = 'farmer', onBatchFocus }: Props) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  const [listening, setListening] = useState(false);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
-  const [speechSupported, setSpeechSupported] = useState(true);
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      role: 'assistant',
-      text:
-        language === 'kn'
-          ? 'ನಮಸ್ಕಾರ! ನಿಮ್ಮ ಟೊಮೆಟೊ ಬ್ಯಾಚ್, ಸೆನ್ಸರ್ ಮತ್ತು ಮಂಡಿ ಲಾಭದ ಬಗ್ಗೆ ಕೇಳಿ.'
-          : language === 'hi'
-          ? 'नमस्ते! अपने टमाटर बैच, सेंसर और मंडी मुनाफे के बारे में पूछें।'
-          : 'Namaste! Ask me which batch to sell first, sensor status, best market return, or deliveries.',
-      suggestions:
-        language === 'kn'
-          ? ['ಯಾವ ಬ್ಯಾಚ್ ಮೊದಲು ಮಾರಬೇಕು?', 'ಯಾವ ಮಾರುಕಟ್ಟೆಯಲ್ಲಿ ಹೆಚ್ಚು ನಿವ್ವಳ ಲಾಭ ಸಿಗುತ್ತದೆ?', 'ಶೇಖರಣಾ ಸೆನ್ಸರ್ ಸ್ಥಿತಿ ಏನು?']
-          : language === 'hi'
-          ? ['कौन सा बैच पहले बेचना चाहिए?', 'किस मंडी में सबसे ज्यादा शुद्ध मुनाफा मिलेगा?', 'स्टोरेज सेंसर की स्थिति क्या है?']
-          : ['Which batch should I sell first?', 'Which market gives the best net return?', 'What is the storage sensor status?']
-    }
-  ]);
+  const [listening, setListening] = useState(false);
+  const [micAvailable, setMicAvailable] = useState(true);
+  const [ttsAvailableForLang, setTtsAvailableForLang] = useState(true);
 
-  const recognitionRef = useRef<any>(null);
+  const greetingText = userRole === 'buyer' ? t('voiceGreetingBuyer') : t('voiceGreetingFarmer');
+  const [messages, setMessages] = useState<Msg[]>([{ role: 'assistant', text: greetingText }]);
 
   useEffect(() => {
-    const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SR) setSpeechSupported(false);
+    setMessages([{ role: 'assistant', text: greetingText }]);
+  }, [language, userRole, greetingText]);
+
+  useEffect(() => {
+    const SpeechRec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    setMicAvailable(Boolean(SpeechRec));
   }, []);
 
-  const speakText = (text: string) => {
-    try {
-      if (!('speechSynthesis' in window)) return;
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(text);
-      utter.lang = SPEECH_LOCALES[language] || 'en-IN';
-      utter.rate = 0.95;
-      window.speechSynthesis.speak(utter);
-    } catch {
-      // TTS optional fallback
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      setTtsAvailableForLang(false);
+      return;
     }
+    const checkVoices = () => {
+      const voices = window.speechSynthesis.getVoices();
+      if (!voices || voices.length === 0) {
+        setTtsAvailableForLang(true); // voices may populate lazily until first speech
+        return;
+      }
+      const targetLocale = SPEECH_LOCALES[language] || 'en-IN';
+      const base = targetLocale.split('-')[0].toLowerCase();
+      const matched = voices.some((v) => v.lang.toLowerCase().startsWith(base));
+      setTtsAvailableForLang(matched);
+    };
+    checkVoices();
+    window.speechSynthesis.addEventListener?.('voiceschanged', checkVoices);
+    return () => {
+      window.speechSynthesis.removeEventListener?.('voiceschanged', checkVoices);
+    };
+  }, [language]);
+
+  const speak = (text: string) => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    const targetLocale = SPEECH_LOCALES[language] || 'en-IN';
+    const base = targetLocale.split('-')[0].toLowerCase();
+    const voices = window.speechSynthesis.getVoices() || [];
+    const voice = voices.find((v) => v.lang.toLowerCase().startsWith(base));
+    if (voice) {
+      utter.voice = voice;
+    } else if (voices.length > 0) {
+      setTtsAvailableForLang(false);
+    }
+    utter.lang = targetLocale;
+    window.speechSynthesis.speak(utter);
   };
 
-  const askQuestion = async (q: string) => {
-    const trimmed = q.trim();
-    if (!trimmed) return;
-    setMessages((prev) => [...prev, { role: 'user', text: trimmed }]);
+  const ask = async (q: string) => {
+    const text = q.trim();
+    if (!text) return;
+    setMessages((prev) => [...prev, { role: 'user', text }]);
     setInput('');
     setLoading(true);
     try {
-      const res = await apiFetch('/assistant/ask', {
+      const res = await apiFetch<{ reply?: string; answer?: string; source?: string; grounded_data?: any }>('/assistant/ask', {
         method: 'POST',
-        body: JSON.stringify({
-          question: trimmed,
-          language,
-          batch_id: selectedBatchId || undefined
-        })
+        body: JSON.stringify({ question: text, language })
       });
-      setMessages((prev) => [
-        ...prev,
-        { role: 'assistant', text: res.reply, suggestions: res.suggested_questions }
-      ]);
-      speakText(res.reply);
-    } catch (e: any) {
-      setMessages((prev) => [
-        ...prev,
-        { role: 'assistant', text: `Offline or API unreachable: ${e?.message || 'Try again when connected.'}` }
-      ]);
+      setMessages((prev) => [...prev, { role: 'assistant', text: res.reply || res.answer || '', source: res.source }]);
+      if (res.grounded_data?.batch_id && onBatchFocus) onBatchFocus(res.grounded_data.batch_id);
+    } catch (err: any) {
+      setMessages((prev) => [...prev, { role: 'assistant', text: `Error: ${err.message}` }]);
     } finally {
       setLoading(false);
     }
   };
 
-  const toggleMic = () => {
-    const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-    if (!SR) {
-      setSpeechSupported(false);
+  const startVoice = () => {
+    const SpeechRec = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRec) {
+      setMicAvailable(false);
       return;
     }
-    if (listening && recognitionRef.current) {
-      recognitionRef.current.stop();
+    const rec = new SpeechRec();
+    rec.lang = SPEECH_LOCALES[language] || 'en-IN';
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    setListening(true);
+    rec.onresult = (event: any) => {
+      const transcript = event.results?.[0]?.[0]?.transcript || '';
       setListening(false);
-      return;
-    }
-    try {
-      const rec = new SR();
-      rec.lang = SPEECH_LOCALES[language] || 'en-IN';
-      rec.interimResults = false;
-      rec.maxAlternatives = 1;
-      rec.onresult = (event: any) => {
-        const transcript = event.results?.[0]?.[0]?.transcript || '';
-        setListening(false);
-        if (transcript) askQuestion(transcript);
-      };
-      rec.onerror = () => setListening(false);
-      rec.onend = () => setListening(false);
-      recognitionRef.current = rec;
-      setListening(true);
-      rec.start();
-    } catch {
-      setListening(false);
-      setSpeechSupported(false);
-    }
+      if (transcript) void ask(transcript);
+    };
+    rec.onerror = () => setListening(false);
+    rec.onend = () => setListening(false);
+    rec.start();
   };
 
+  const rawBuyerQs = t('buyerQuestions', { returnObjects: true }) as unknown;
+  const farmerQuestions = [
+    'Which batch should I sell first?',
+    'What is the sensor reading and freshness risk?',
+    'Which market gives the highest net return today?',
+    'Any offers or deliveries waiting?'
+  ];
+  const suggestedQuestions =
+    userRole === 'buyer' && Array.isArray(rawBuyerQs) ? (rawBuyerQs as string[]) : farmerQuestions;
+
+  const isRtl = Boolean(IS_RTL[language]);
+
   return (
-    <>
+    <div dir={isRtl ? 'rtl' : 'ltr'}>
       <button
         onClick={() => setOpen((o) => !o)}
-        aria-label={t.voiceTitle}
-        className="fixed bottom-6 right-5 z-40 w-14 h-14 rounded-full bg-[#1B9A46] hover:bg-[#158039] text-white shadow-xl border-2 border-white flex items-center justify-center hover:scale-105 active:scale-95 transition-transform no-print"
+        className="fixed bottom-5 right-5 z-40 rounded-full bg-[#14291D] text-white shadow-xl px-4 py-3 flex items-center gap-2 hover:bg-[#1B9A46] transition print:hidden"
+        title={t('voiceTitle')}
       >
-        {open ? <X className="w-6 h-6" /> : <Mic className="w-6 h-6" />}
+        <MessageSquare className="w-5 h-5 text-[#4ADE80]" />
+        <span className="text-sm font-semibold hidden sm:inline">{t('voiceTitle')}</span>
       </button>
 
       {open && (
-        <div className="fixed bottom-24 right-5 left-4 sm:left-auto sm:w-96 z-40 bg-white rounded-2xl shadow-2xl border border-[#E5E7EB] flex flex-col max-h-[75vh] overflow-hidden no-print">
-          <div className="bg-[#14291D] text-white px-4 py-3 flex items-center justify-between">
+        <div className="fixed bottom-20 right-5 z-50 w-[92vw] max-w-md bg-white border border-[#E5E7EB] rounded-2xl shadow-2xl flex flex-col max-h-[75vh] print:hidden">
+          <div className="bg-[#14291D] text-white px-4 py-3 rounded-t-2xl flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Sparkles className="w-5 h-5" />
+              <Sparkles className="w-4 h-4 text-[#4ADE80]" />
               <div>
-                <div className="font-extrabold text-sm">{t.voiceTitle}</div>
-                <div className="text-[11px] text-emerald-200">
-                  {SPEECH_LOCALES[language]} · Connected to all 5 modules
-                </div>
+                <div className="font-semibold text-sm">{t('voiceTitle')}</div>
+                <div className="text-[11px] text-emerald-200">{t('voiceSubtitle')}</div>
               </div>
             </div>
-            <button onClick={() => setOpen(false)} className="p-1.5 rounded-lg hover:bg-white/20">
+            <button onClick={() => setOpen(false)} className="text-emerald-200 hover:text-white">
               <X className="w-4 h-4" />
             </button>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-3 space-y-3 bg-stone-50">
+          <div className="p-3 overflow-y-auto space-y-3 flex-1 bg-[#F4F9F5]">
             {messages.map((m, idx) => (
-              <div key={idx} className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'}`}>
-                <div
-                  className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed ${
-                    m.role === 'user'
-                      ? 'bg-[#1B9A46] text-white rounded-br-sm'
-                      : 'bg-white text-[#14291D] border border-[#E5E7EB] rounded-bl-sm shadow-sm'
-                  }`}
-                >
-                  <div>{m.text}</div>
-                  {m.role === 'assistant' && (
+              <div
+                key={idx}
+                className={`rounded-xl p-3 text-sm ${
+                  m.role === 'user'
+                    ? 'bg-[#14291D] text-white ml-8'
+                    : 'bg-white border border-[#E5E7EB] text-gray-800 mr-6'
+                }`}
+              >
+                <div className="whitespace-pre-line">{m.text}</div>
+                {m.role === 'assistant' && (
+                  <div className="mt-2 flex items-center justify-between gap-2">
+                    {m.source && <SourceBadge source={m.source as any} />}
                     <button
-                      onClick={() => speakText(m.text)}
-                      className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-bold text-[#1B9A46] hover:underline"
+                      onClick={() => speak(m.text)}
+                      className="text-xs text-[#1B9A46] hover:underline flex items-center gap-1"
                     >
-                      <Volume2 className="w-3.5 h-3.5" /> Listen
+                      <Volume2 className="w-3.5 h-3.5" /> {t('listenBtn')}
                     </button>
-                  )}
-                </div>
-                {m.suggestions && m.suggestions.length > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {m.suggestions.slice(0, 3).map((s) => (
-                      <button
-                        key={s}
-                        onClick={() => askQuestion(s)}
-                        className="text-xs px-2.5 py-1.5 rounded-full bg-[#F4F9F5] text-[#14291D] border border-[#1B9A46]/30 font-semibold hover:bg-emerald-100 text-left"
-                      >
-                        {s}
-                      </button>
-                    ))}
                   </div>
                 )}
               </div>
             ))}
-            {loading && <div className="text-xs text-[#64748B] px-2">Thinking from platform data...</div>}
+            {loading && <div className="text-xs text-gray-500 px-2">{t('thinkingText')}</div>}
           </div>
 
-          <div className="p-3 bg-white border-t border-[#E5E7EB] space-y-2">
-            {speechSupported ? (
-              <button
-                onClick={toggleMic}
-                className={`w-full py-3 rounded-xl font-extrabold text-sm flex items-center justify-center gap-2 tap-target transition ${
-                  listening
-                    ? 'bg-red-600 text-white animate-pulse'
-                    : 'bg-[#1B9A46] hover:bg-[#158039] text-white'
-                }`}
-              >
-                {listening ? <MicOff className="w-5 h-5" /> : <Mic className="w-5 h-5" />}
-                {listening ? t.listening : t.speakNow}
-              </button>
-            ) : (
-              <div className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 flex items-center gap-1.5">
-                <MessageCircle className="w-4 h-4 shrink-0" />
-                Browser mic unavailable — type or tap a quick question below.
-              </div>
+          <div className="p-2.5 border-t border-[#E5E7EB] bg-white space-y-2 rounded-b-2xl">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
+              {t('suggestedQuestionsLabel')}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {suggestedQuestions.slice(0, 4).map((q, idx) => (
+                <button
+                  key={idx}
+                  onClick={() => void ask(q)}
+                  className="text-[11px] px-2.5 py-1 rounded-full bg-emerald-50 text-[#14291D] hover:bg-emerald-100 border border-emerald-200 text-left"
+                >
+                  {q}
+                </button>
+              ))}
+            </div>
+
+            {!micAvailable && <div className="text-[11px] text-amber-700">{t('micUnavailable')}</div>}
+            {!ttsAvailableForLang && (
+              <div className="text-[11px] text-amber-700">{t('ttsUnavailableForLang')}</div>
             )}
 
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                askQuestion(input);
-              }}
-              className="flex gap-2"
-            >
+            <div className="flex items-center gap-2">
+              <button
+                onClick={startVoice}
+                disabled={!micAvailable}
+                title={t('speakNow')}
+                className={`p-2 rounded-lg border ${
+                  listening
+                    ? 'bg-red-500 text-white border-red-500 animate-pulse'
+                    : 'bg-white text-[#14291D] border-[#E5E7EB] hover:bg-emerald-50 disabled:opacity-40'
+                }`}
+              >
+                {micAvailable ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
+              </button>
               <input
+                type="text"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder={t.askPlaceholder}
-                className="flex-1 rounded-xl border border-[#E5E7EB] px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1B9A46]"
+                onKeyDown={(e) => e.key === 'Enter' && void ask(input)}
+                placeholder={t('askPlaceholder')}
+                className="flex-1 text-sm border border-[#E5E7EB] rounded-lg px-3 py-2 focus:outline-none focus:border-[#1B9A46]"
               />
               <button
-                type="submit"
+                onClick={() => void ask(input)}
                 disabled={loading}
-                className="px-3.5 py-2 rounded-xl bg-[#14291D] hover:bg-black text-white font-bold tap-target"
+                className="p-2 rounded-lg bg-[#1B9A46] text-white hover:bg-[#158038] disabled:opacity-50"
               >
                 <Send className="w-4 h-4" />
               </button>
-            </form>
+            </div>
           </div>
         </div>
       )}
-    </>
+    </div>
   );
-};
+}

@@ -1,4 +1,4 @@
-# TOMATOVERSE — 3-Minute Judge Demo Script
+# HARVESTIQ — Judge Demo Script
 
 > **Goal:** Walk a judge through every core question, truthfulness badge, and all 5 innovations in under 3 minutes.
 

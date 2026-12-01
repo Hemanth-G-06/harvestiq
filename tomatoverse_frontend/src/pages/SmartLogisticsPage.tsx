@@ -178,7 +178,7 @@ export const SmartLogisticsPage: React.FC<{ user: UserProfile }> = ({ user }) =>
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'tomatoverse_logistics_sales.csv';
+    a.download = 'harvestiq_logistics_sales.csv';
     a.click();
     URL.revokeObjectURL(url);
   };

@@ -1,454 +1,911 @@
-import React, { useState } from 'react';
-import { Phone, Mail, Lock, User, MapPin, ArrowRight, CheckCircle2, Radio, KeyRound } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import {
+  Eye,
+  EyeOff,
+  Sprout,
+  ShoppingBag,
+  Languages,
+  ArrowLeft,
+  ShieldCheck,
+  KeyRound,
+  AlertCircle
+} from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { apiFetch, setStoredToken } from '../lib/api';
-import { useT } from '../i18n';
+import { LANGUAGE_LABELS } from '../i18n';
 import type { Language, UserProfile } from '../lib/types';
 
-export const LoginOnboarding: React.FC<{
+interface Props {
   language: Language;
-  onChangeLanguage: (l: Language) => void;
-  onAuthenticated: (user: UserProfile) => void;
-}> = ({ language, onChangeLanguage, onAuthenticated }) => {
-  const t = useT(language);
-  const [tab, setTab] = useState<'signup' | 'login' | 'phone'>('login');
+  onLanguageChange: (lang: Language) => void;
+  onAuthenticated: (token: string, user: UserProfile) => void;
+  legacySetupUser?: UserProfile | null;
+  onLegacySetupComplete?: (user: UserProfile) => void;
+  onLogout?: () => void;
+}
 
-  const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+const FALLBACK_INDIAN_STATES = [
+  'Andhra Pradesh',
+  'Arunachal Pradesh',
+  'Assam',
+  'Bihar',
+  'Chhattisgarh',
+  'Goa',
+  'Gujarat',
+  'Haryana',
+  'Himachal Pradesh',
+  'Jharkhand',
+  'Karnataka',
+  'Kerala',
+  'Madhya Pradesh',
+  'Maharashtra',
+  'Manipur',
+  'Meghalaya',
+  'Mizoram',
+  'Nagaland',
+  'Odisha',
+  'Punjab',
+  'Rajasthan',
+  'Sikkim',
+  'Tamil Nadu',
+  'Telangana',
+  'Tripura',
+  'Uttar Pradesh',
+  'Uttarakhand',
+  'West Bengal',
+  'Andaman and Nicobar Islands',
+  'Chandigarh',
+  'Dadra and Nagar Haveli and Daman and Diu',
+  'Delhi',
+  'Jammu and Kashmir',
+  'Ladakh',
+  'Lakshadweep',
+  'Puducherry'
+];
+
+function normalizeMobileClient(raw: string): string | null {
+  const cleaned = raw.replace(/[\s\-()]/g, '');
+  let digits = cleaned;
+  if (digits.startsWith('+91')) digits = digits.slice(3);
+  else if (digits.startsWith('91') && digits.length === 12) digits = digits.slice(2);
+  else if (digits.startsWith('0') && digits.length === 11) digits = digits.slice(1);
+  if (!/^\d{10}$/.test(digits)) return null;
+  return digits;
+}
+
+function validatePasswordClient(pw: string): boolean {
+  if (pw.length < 8) return false;
+  if (/^\d+$/.test(pw)) return false;
+  if (!/[A-Za-z]/.test(pw)) return false;
+  return true;
+}
+
+export default function LoginOnboarding({
+  language,
+  onLanguageChange,
+  onAuthenticated,
+  legacySetupUser,
+  onLegacySetupComplete,
+  onLogout
+}: Props) {
+  const { t } = useTranslation();
   const [role, setRole] = useState<'farmer' | 'buyer'>('farmer');
+  const [mode, setMode] = useState<'login' | 'register' | 'forgot'>('login');
 
-  const [phone, setPhone] = useState('');
-  const [otpSent, setOtpSent] = useState(false);
-  const [otp, setOtp] = useState('');
-  const [otpHint, setOtpHint] = useState<string | null>(null);
+  // States list
+  const [indianStates, setIndianStates] = useState<string[]>(FALLBACK_INDIAN_STATES);
 
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
+  // Login fields
+  const [loginMobile, setLoginMobile] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [showLoginPw, setShowLoginPw] = useState(false);
 
-  const [onboardingUser, setOnboardingUser] = useState<UserProfile | null>(null);
-  const [step, setStep] = useState(1);
-  const [name, setName] = useState('');
-  const [village, setVillage] = useState('');
-  const [district, setDistrict] = useState('Mysuru');
-  const [defaultMarket, setDefaultMarket] = useState('mysuru_apmc');
+  // Registration fields
+  const [fullName, setFullName] = useState('');
+  const [regMobile, setRegMobile] = useState('');
+  const [regPassword, setRegPassword] = useState('');
+  const [regConfirmPassword, setRegConfirmPassword] = useState('');
+  const [showRegPw, setShowRegPw] = useState(false);
+  const [showRegConfirmPw, setShowRegConfirmPw] = useState(false);
+  const [district, setDistrict] = useState('');
+  const [stateName, setStateName] = useState('Karnataka');
 
-  const handleEmailAuth = async (e: React.FormEvent, isSignup: boolean) => {
+  // Forgot password fields
+  const [forgotStep, setForgotStep] = useState<'request' | 'verify' | 'reset'>('request');
+  const [forgotMobile, setForgotMobile] = useState('');
+  const [forgotOtp, setForgotOtp] = useState('');
+  const [forgotNewPw, setForgotNewPw] = useState('');
+  const [forgotConfirmPw, setForgotConfirmPw] = useState('');
+  const [showForgotPw, setShowForgotPw] = useState(false);
+  const [smsBanner, setSmsBanner] = useState<string | null>(null);
+  const [devOtpHint, setDevOtpHint] = useState<string | null>(null);
+
+  // Legacy setup fields
+  const [legacyMobile, setLegacyMobile] = useState('');
+  const [legacyPassword, setLegacyPassword] = useState('');
+  const [legacyConfirmPassword, setLegacyConfirmPassword] = useState('');
+  const [showLegacyPw, setShowLegacyPw] = useState(false);
+
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    apiFetch<{ states: string[] }>('/auth/states')
+      .then((res) => {
+        if (Array.isArray(res.states) && res.states.length > 0) {
+          setIndianStates(res.states);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const roleLabel = role === 'farmer' ? t('roleFarmerTitle') : t('roleBuyerTitle');
+
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError('');
-    if (isSignup && !fullName.trim()) {
-      setError('Please enter your full name to create an account.');
+    setError(null);
+    setSuccessMsg(null);
+    const mobile = normalizeMobileClient(loginMobile);
+    if (!mobile) {
+      setError(t('errInvalidMobile'));
       return;
     }
-    setLoading(true);
+    if (!loginPassword) {
+      setError(t('errRequiredFields'));
+      return;
+    }
+    setBusy(true);
     try {
-      const res = await apiFetch('/auth/email', {
+      const res = await apiFetch<{ access_token: string; user: UserProfile }>('/auth/login', {
         method: 'POST',
         body: JSON.stringify({
-          email: email.trim(),
-          password,
-          name: isSignup ? fullName.trim() : undefined,
-          role: isSignup ? role : 'farmer',
-          is_signup: isSignup
+          mobile_number: mobile,
+          password: loginPassword,
+          role
         })
       });
       setStoredToken(res.access_token);
-      if (!res.user.onboarding_complete) {
-        setName(res.user.name || fullName.trim() || '');
-        setOnboardingUser(res.user);
-      } else {
-        onAuthenticated(res.user);
-      }
-    } catch (e: any) {
-      setError(e.message || 'Authentication failed');
+      onAuthenticated(res.access_token, res.user);
+    } catch (err: any) {
+      setError(err?.message || 'Login failed');
     } finally {
-      setLoading(false);
+      setBusy(false);
     }
   };
 
-  const handleRequestOtp = async (e: React.FormEvent) => {
+  const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError('');
-    if (phone.trim().length < 10) {
-      setError('Please enter a valid 10-digit mobile number (e.g. +919845000222).');
+    setError(null);
+    setSuccessMsg(null);
+    const mobile = normalizeMobileClient(regMobile);
+    if (!fullName.trim() || !district.trim() || !stateName.trim()) {
+      setError(t('errRequiredFields'));
       return;
     }
-    setLoading(true);
-    try {
-      const res = await apiFetch('/auth/phone/request-otp', {
-        method: 'POST',
-        body: JSON.stringify({ phone: phone.trim() })
-      });
-      setOtpSent(true);
-      setOtpHint(res.demo_otp_hint || null);
-    } catch (e: any) {
-      setError(e.message || 'Failed to send OTP');
-    } finally {
-      setLoading(false);
+    if (!mobile) {
+      setError(t('errInvalidMobile'));
+      return;
     }
-  };
-
-  const handleVerifyOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError('');
-    setLoading(true);
-    try {
-      const res = await apiFetch('/auth/phone/verify-otp', {
-        method: 'POST',
-        body: JSON.stringify({ phone: phone.trim(), otp: otp.trim(), role })
-      });
-      setStoredToken(res.access_token);
-      if (!res.user.onboarding_complete) {
-        setOnboardingUser(res.user);
-      } else {
-        onAuthenticated(res.user);
-      }
-    } catch (e: any) {
-      setError(e.message || 'Invalid OTP');
-    } finally {
-      setLoading(false);
+    if (!validatePasswordClient(regPassword)) {
+      setError(t('errPasswordStrength'));
+      return;
     }
-  };
-
-  const finishOnboarding = async () => {
-    if (!onboardingUser) return;
-    setError('');
-    setLoading(true);
+    if (regPassword !== regConfirmPassword) {
+      setError(t('errPasswordMatch'));
+      return;
+    }
+    setBusy(true);
     try {
-      const updated = await apiFetch<UserProfile>('/me/onboarding', {
-        method: 'PATCH',
+      const res = await apiFetch<{ access_token: string; user: UserProfile }>('/auth/register', {
+        method: 'POST',
         body: JSON.stringify({
-          language,
-          name: name.trim() || onboardingUser.name || 'Farmer',
-          village: village.trim() || 'Mysuru',
-          district: district.trim() || 'Mysuru',
-          default_market_id: defaultMarket,
-          onboarding_complete: true
+          full_name: fullName.trim(),
+          mobile_number: mobile,
+          password: regPassword,
+          confirm_password: regConfirmPassword,
+          district: district.trim(),
+          state: stateName,
+          role,
+          preferred_language: language
         })
       });
-      onAuthenticated(updated);
-    } catch (e: any) {
-      setError(e.message || 'Could not save profile');
+      setStoredToken(res.access_token);
+      onAuthenticated(res.access_token, res.user);
+    } catch (err: any) {
+      setError(err?.message || 'Registration failed');
     } finally {
-      setLoading(false);
+      setBusy(false);
     }
   };
 
-  if (onboardingUser) {
+  const handleForgotRequest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setSuccessMsg(null);
+    const mobile = normalizeMobileClient(forgotMobile);
+    if (!mobile) {
+      setError(t('errInvalidMobile'));
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await apiFetch<{
+        sent: boolean;
+        banner?: string | null;
+        dev_otp?: string | null;
+        message: string;
+      }>('/auth/forgot-password/request', {
+        method: 'POST',
+        body: JSON.stringify({ mobile_number: mobile })
+      });
+      setSmsBanner(res.banner || null);
+      setDevOtpHint(res.dev_otp || null);
+      setSuccessMsg(res.message);
+      setForgotStep('verify');
+    } catch (err: any) {
+      setError(err?.message || 'Could not send OTP');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleForgotVerify = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setSuccessMsg(null);
+    const mobile = normalizeMobileClient(forgotMobile);
+    if (!mobile || !/^\d{6}$/.test(forgotOtp.trim())) {
+      setError('Enter the 6-digit OTP.');
+      return;
+    }
+    setBusy(true);
+    try {
+      await apiFetch('/auth/forgot-password/verify', {
+        method: 'POST',
+        body: JSON.stringify({ mobile_number: mobile, otp: forgotOtp.trim() })
+      });
+      setForgotStep('reset');
+      setSuccessMsg('OTP verified. Set your new password.');
+    } catch (err: any) {
+      setError(err?.message || 'OTP verification failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleForgotReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    const mobile = normalizeMobileClient(forgotMobile);
+    if (!mobile) {
+      setError(t('errInvalidMobile'));
+      return;
+    }
+    if (!validatePasswordClient(forgotNewPw)) {
+      setError(t('errPasswordStrength'));
+      return;
+    }
+    if (forgotNewPw !== forgotConfirmPw) {
+      setError(t('errPasswordMatch'));
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await apiFetch<{ message: string }>('/auth/forgot-password/reset', {
+        method: 'POST',
+        body: JSON.stringify({
+          mobile_number: mobile,
+          otp: forgotOtp.trim(),
+          new_password: forgotNewPw,
+          confirm_password: forgotConfirmPw
+        })
+      });
+      setSuccessMsg(res.message || 'Password updated. Please log in.');
+      setMode('login');
+      setForgotStep('request');
+      setLoginMobile(mobile);
+      setForgotOtp('');
+      setForgotNewPw('');
+      setForgotConfirmPw('');
+      setDevOtpHint(null);
+      setSmsBanner(null);
+    } catch (err: any) {
+      setError(err?.message || 'Password reset failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleLegacySetup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    const mobile = normalizeMobileClient(legacyMobile);
+    if (!mobile) {
+      setError(t('errInvalidMobile'));
+      return;
+    }
+    if (!validatePasswordClient(legacyPassword)) {
+      setError(t('errPasswordStrength'));
+      return;
+    }
+    if (legacyPassword !== legacyConfirmPassword) {
+      setError(t('errPasswordMatch'));
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await apiFetch<{ user: UserProfile }>('/auth/complete-legacy-setup', {
+        method: 'POST',
+        body: JSON.stringify({
+          mobile_number: mobile,
+          password: legacyPassword,
+          confirm_password: legacyConfirmPassword
+        })
+      });
+      onLegacySetupComplete?.(res.user);
+    } catch (err: any) {
+      setError(err?.message || 'Could not update mobile number');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (legacySetupUser) {
     return (
       <div className="min-h-screen bg-[#F4F9F5] flex items-center justify-center p-4">
-        <div className="max-w-md w-full bg-white rounded-2xl shadow-lg border border-[#E5E7EB] p-6 sm:p-8 space-y-5">
+        <div className="w-full max-w-md bg-white border border-[#E5E7EB] rounded-2xl shadow-xl p-6 sm:p-8 space-y-5">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold uppercase tracking-wider text-[#1B9A46]">
-              Account Setup · Step {step} of 4
-            </span>
-            <div className="flex gap-1.5">
-              {[1, 2, 3, 4].map((s) => (
-                <div key={s} className={`h-2 w-7 rounded-full ${s <= step ? 'bg-[#1B9A46]' : 'bg-gray-200'}`} />
-              ))}
+            <div className="flex items-center gap-2.5">
+              <div className="w-10 h-10 rounded-xl bg-[#14291D] text-white flex items-center justify-center">
+                <Sprout className="w-5 h-5 text-[#4ADE80]" />
+              </div>
+              <span className="font-bold text-lg tracking-tight text-[#14291D]">{t('appName')}</span>
+            </div>
+            {onLogout && (
+              <button
+                type="button"
+                onClick={onLogout}
+                className="text-xs font-semibold text-gray-500 hover:text-gray-800"
+              >
+                {t('logout')}
+              </button>
+            )}
+          </div>
+
+          <div className="rounded-xl bg-amber-50 border border-amber-200 p-3.5 flex items-start gap-2.5">
+            <ShieldCheck className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+            <div className="text-xs text-amber-900 space-y-1">
+              <div className="font-bold">Complete One-Time Mobile Security Setup</div>
+              <div>
+                Welcome, <span className="font-semibold">{legacySetupUser.name}</span>. Add your 10-digit mobile number and set a password to protect your account.
+              </div>
             </div>
           </div>
 
           {error && (
-            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700">{error}</div>
-          )}
-
-          {step === 1 && (
-            <div className="space-y-3">
-              <h2 className="text-xl font-bold text-[#14291D]">1. Choose Preferred Language</h2>
-              <div className="grid grid-cols-1 gap-2.5">
-                {[
-                  { id: 'kn', title: 'ಕನ್ನಡ (Kannada)' },
-                  { id: 'en', title: 'English (India)' },
-                  { id: 'hi', title: 'हिन्दी (Hindi)' }
-                ].map((l) => (
-                  <button
-                    key={l.id}
-                    type="button"
-                    onClick={() => onChangeLanguage(l.id as Language)}
-                    className={`p-3.5 rounded-xl border text-left font-semibold text-sm transition tap-target ${
-                      language === l.id
-                        ? 'border-[#1B9A46] bg-[#F4F9F5] text-[#14291D]'
-                        : 'border-[#E5E7EB] text-[#64748B] hover:bg-gray-50'
-                    }`}
-                  >
-                    {l.title}
-                  </button>
-                ))}
-              </div>
-              <button
-                type="button"
-                onClick={() => setStep(2)}
-                className="w-full py-3 rounded-xl bg-[#1B9A46] hover:bg-[#158039] text-white font-semibold flex items-center justify-center gap-2 tap-target"
-              >
-                Continue <ArrowRight className="w-4 h-4" />
-              </button>
+            <div className="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs text-red-700 flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{error}</span>
             </div>
           )}
 
-          {step === 2 && (
-            <div className="space-y-3">
-              <h2 className="text-xl font-bold text-[#14291D]">2. Profile & Location Details</h2>
-              <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Full Name" className="w-full p-3 rounded-xl border border-[#E5E7EB] text-sm" />
-              <input value={village} onChange={(e) => setVillage(e.target.value)} placeholder="Village / Town (e.g. Varuna)" className="w-full p-3 rounded-xl border border-[#E5E7EB] text-sm" />
-              <input value={district} onChange={(e) => setDistrict(e.target.value)} placeholder="District (e.g. Mysuru)" className="w-full p-3 rounded-xl border border-[#E5E7EB] text-sm" />
-              <div className="flex gap-2">
-                <button type="button" onClick={() => setStep(1)} className="px-4 py-3 rounded-xl border border-[#E5E7EB] text-sm font-semibold text-[#64748B]">
-                  Back
-                </button>
-                <button type="button" onClick={() => setStep(3)} className="flex-1 py-3 rounded-xl bg-[#1B9A46] hover:bg-[#158039] text-white font-semibold tap-target">
-                  Continue
-                </button>
-              </div>
+          <form onSubmit={handleLegacySetup} className="space-y-4">
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">{t('mobileLabel')}</label>
+              <input
+                type="tel"
+                inputMode="numeric"
+                value={legacyMobile}
+                onChange={(e) => setLegacyMobile(e.target.value)}
+                placeholder={t('mobilePlaceholder')}
+                className="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm focus:border-[#1B9A46] focus:outline-none"
+                required
+              />
             </div>
-          )}
 
-          {step === 3 && (
-            <div className="space-y-3">
-              <h2 className="text-xl font-bold text-[#14291D]">3. Default Mandi / Market</h2>
-              {[
-                { id: 'mysuru_apmc', name: 'Mysuru APMC (Bandipalya)' },
-                { id: 'local_mandi', name: 'Local Village Mandi' },
-                { id: 'mandya_apmc', name: 'Mandya APMC' },
-                { id: 'bengaluru_yeshwanthpur', name: 'Bengaluru Yeshwanthpur' }
-              ].map((m) => (
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">{t('passwordLabel')}</label>
+              <div className="relative">
+                <input
+                  type={showLegacyPw ? 'text' : 'password'}
+                  value={legacyPassword}
+                  onChange={(e) => setLegacyPassword(e.target.value)}
+                  placeholder={t('passwordPlaceholder')}
+                  className="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 pr-10 text-sm focus:border-[#1B9A46] focus:outline-none"
+                  required
+                />
                 <button
-                  key={m.id}
                   type="button"
-                  onClick={() => setDefaultMarket(m.id)}
-                  className={`w-full p-3.5 rounded-xl border text-left font-semibold text-sm tap-target ${
-                    defaultMarket === m.id ? 'border-[#1B9A46] bg-[#F4F9F5] text-[#14291D]' : 'border-[#E5E7EB] text-[#64748B]'
-                  }`}
+                  onClick={() => setShowLegacyPw((v) => !v)}
+                  className="absolute inset-y-0 right-3 flex items-center text-gray-500"
+                  aria-label="Toggle password visibility"
                 >
-                  {m.name}
-                </button>
-              ))}
-              <div className="flex gap-2">
-                <button type="button" onClick={() => setStep(2)} className="px-4 py-3 rounded-xl border border-[#E5E7EB] text-sm font-semibold text-[#64748B]">
-                  Back
-                </button>
-                <button type="button" onClick={() => setStep(4)} className="flex-1 py-3 rounded-xl bg-[#1B9A46] hover:bg-[#158039] text-white font-semibold tap-target">
-                  Continue
+                  {showLegacyPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
             </div>
-          )}
 
-          {step === 4 && (
-            <div className="space-y-4">
-              <h2 className="text-xl font-bold text-[#14291D]">4. Ready to Enter Portal</h2>
-              <p className="text-sm text-[#64748B]">
-                Your account ({onboardingUser.role}) is verified. Enter TOMATOVERSE to access HarvestVision, FreshGuard, MandiConnect, HarvestOptimizer, and SmartLogistics.
-              </p>
-              <button
-                type="button"
-                disabled={loading}
-                onClick={finishOnboarding}
-                className="w-full py-3.5 rounded-xl bg-[#1B9A46] hover:bg-[#158039] text-white font-semibold tap-target"
-              >
-                {loading ? 'Saving Profile...' : 'Enter TOMATOVERSE Portal'}
-              </button>
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">{t('confirmPasswordLabel')}</label>
+              <input
+                type={showLegacyPw ? 'text' : 'password'}
+                value={legacyConfirmPassword}
+                onChange={(e) => setLegacyConfirmPassword(e.target.value)}
+                placeholder={t('confirmPasswordPlaceholder')}
+                className="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm focus:border-[#1B9A46] focus:outline-none"
+                required
+              />
             </div>
-          )}
+
+            <button
+              type="submit"
+              disabled={busy}
+              className="w-full rounded-xl bg-[#1B9A46] hover:bg-[#158038] text-white font-semibold py-2.5 text-sm transition disabled:opacity-50"
+            >
+              {busy ? t('creatingAccount') : t('save')}
+            </button>
+          </form>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[#F4F9F5] flex items-center justify-center p-4 sm:p-6">
-      <div className="max-w-5xl w-full grid grid-cols-1 lg:grid-cols-12 bg-white rounded-2xl shadow-xl border border-[#E5E7EB] overflow-hidden">
-        <div className="lg:col-span-5 bg-[#14291D] text-white p-7 sm:p-9 flex flex-col justify-between gap-6">
-          <div className="space-y-5">
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-xl bg-white shadow-sm">
-                <img src="/tomato-icon.svg" alt="TOMATOVERSE" className="w-9 h-9" />
-              </div>
-              <div>
-                <h1 className="text-xl font-bold tracking-tight">{t.appName}</h1>
-                <p className="text-xs text-emerald-300 font-medium">{t.tagline}</p>
-              </div>
+    <div className="min-h-screen bg-[#F4F9F5] flex items-center justify-center p-4">
+      <div className="w-full max-w-md bg-white border border-[#E5E7EB] rounded-2xl shadow-xl p-6 sm:p-8 space-y-5">
+        {/* Top Branding + Language Switcher */}
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="w-10 h-10 rounded-xl bg-[#14291D] text-white flex items-center justify-center shadow-sm">
+              <Sprout className="w-5 h-5 text-[#4ADE80]" />
             </div>
-
-            <div className="space-y-2 pt-2">
-              <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-emerald-300 text-xs font-semibold">
-                <span className="w-2 h-2 rounded-full bg-[#1B9A46]" />
-                Farmer, Buyer & Admin Portal · Mysuru
-              </span>
-              <h2 className="text-2xl font-bold leading-snug">
-                Smart Tomato Post-Harvest Intelligence
-              </h2>
-              <p className="text-sm text-gray-300 leading-relaxed">
-                Five integrated modules: HarvestVision, FreshGuard, MandiConnect, HarvestOptimizer, and SmartLogistics.
-              </p>
-            </div>
-
-            <div className="space-y-2.5 text-xs text-gray-200 pt-2">
-              <div className="flex items-center gap-2.5">
-                <CheckCircle2 className="w-4 h-4 text-[#1B9A46] shrink-0" />
-                <span>HarvestVision CV quality check & scannable QR batches</span>
-              </div>
-              <div className="flex items-center gap-2.5">
-                <CheckCircle2 className="w-4 h-4 text-[#1B9A46] shrink-0" />
-                <span>FreshGuard read-only ESP32 storage telemetry & risk</span>
-              </div>
-              <div className="flex items-center gap-2.5">
-                <Radio className="w-4 h-4 text-[#1B9A46] shrink-0" />
-                <span>MandiConnect net returns, HarvestOptimizer & SmartLogistics</span>
-              </div>
-            </div>
+            <span className="font-extrabold text-xl tracking-tight text-[#14291D]">{t('appName')}</span>
           </div>
 
-          <div className="text-[11px] text-gray-400 border-t border-white/10 pt-4">
-            Role-protected workspace · Team DEBUG DYNASTY
-          </div>
-        </div>
-
-        <div className="lg:col-span-7 p-6 sm:p-10 flex flex-col justify-center space-y-6">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h3 className="text-xl font-bold text-[#14291D]">Sign In / Registration</h3>
-              <p className="text-xs text-[#64748B] mt-0.5">Authentication is required before entering the portal.</p>
-            </div>
+          <div className="flex items-center gap-1.5 border border-[#E5E7EB] rounded-lg px-2 py-1 bg-[#F4F9F5]">
+            <Languages className="w-3.5 h-3.5 text-[#14291D]" />
             <select
               aria-label="Language"
               value={language}
-              onChange={(e) => onChangeLanguage(e.target.value as Language)}
-              className="rounded-xl border border-[#E5E7EB] px-2.5 py-1.5 text-xs font-semibold text-[#14291D] bg-[#F4F9F5]"
+              onChange={(e) => onLanguageChange(e.target.value as Language)}
+              className="text-xs font-semibold text-[#14291D] bg-transparent focus:outline-none cursor-pointer"
             >
-              <option value="en">EN</option>
-              <option value="kn">ಕನ್ನಡ</option>
-              <option value="hi">हिन्दी</option>
+              {(Object.keys(LANGUAGE_LABELS) as Language[]).map((code) => (
+                <option key={code} value={code}>
+                  {LANGUAGE_LABELS[code]}
+                </option>
+              ))}
             </select>
           </div>
+        </div>
 
-          <div className="grid grid-cols-3 gap-1.5 bg-[#F4F9F5] p-1 rounded-xl border border-[#E5E7EB] text-xs font-semibold">
-            <button
-              type="button"
-              onClick={() => { setTab('login'); setError(''); }}
-              className={`py-2.5 rounded-lg transition ${tab === 'login' ? 'bg-white text-[#14291D] shadow-sm border border-[#E5E7EB]' : 'text-[#64748B]'}`}
-            >
-              Password Login
-            </button>
-            <button
-              type="button"
-              onClick={() => { setTab('phone'); setError(''); }}
-              className={`py-2.5 rounded-lg transition ${tab === 'phone' ? 'bg-white text-[#14291D] shadow-sm border border-[#E5E7EB]' : 'text-[#64748B]'}`}
-            >
-              Phone + OTP
-            </button>
-            <button
-              type="button"
-              onClick={() => { setTab('signup'); setError(''); }}
-              className={`py-2.5 rounded-lg transition ${tab === 'signup' ? 'bg-white text-[#14291D] shadow-sm border border-[#E5E7EB]' : 'text-[#64748B]'}`}
-            >
-              Create Account
-            </button>
-          </div>
-
-          {error && (
-            <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700">{error}</div>
-          )}
-
-          {tab === 'login' && (
-            <form onSubmit={(e) => handleEmailAuth(e, false)} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-[#14291D] mb-1.5">Registered Email</label>
-                <div className="flex items-center gap-2.5 border border-[#E5E7EB] rounded-xl px-3.5 py-2.5 focus-within:ring-2 focus-within:ring-[#1B9A46]">
-                  <Mail className="w-4 h-4 text-[#64748B]" />
-                  <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="farmer@example.com" className="flex-1 text-sm focus:outline-none text-[#14291D]" />
-                </div>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#14291D] mb-1.5">Password</label>
-                <div className="flex items-center gap-2.5 border border-[#E5E7EB] rounded-xl px-3.5 py-2.5 focus-within:ring-2 focus-within:ring-[#1B9A46]">
-                  <Lock className="w-4 h-4 text-[#64748B]" />
-                  <input type="password" required minLength={4} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Enter your password" className="flex-1 text-sm focus:outline-none text-[#14291D]" />
-                </div>
-              </div>
-              <button disabled={loading} type="submit" className="w-full py-3.5 rounded-xl bg-[#1B9A46] hover:bg-[#158039] text-white font-semibold text-sm shadow-sm transition tap-target">
-                {loading ? 'Signing in...' : 'Sign In'}
-              </button>
-            </form>
-          )}
-
-          {tab === 'phone' && (
-            <form onSubmit={otpSent ? handleVerifyOtp : handleRequestOtp} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-[#14291D] mb-1.5">Role</label>
-                <select value={role} onChange={(e) => setRole(e.target.value as any)} className="w-full p-2.5 rounded-xl border border-[#E5E7EB] text-sm">
-                  <option value="farmer">Farmer</option>
-                  <option value="buyer">Buyer</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#14291D] mb-1.5">Mobile Number</label>
-                <div className="flex items-center gap-2.5 border border-[#E5E7EB] rounded-xl px-3.5 py-2.5 focus-within:ring-2 focus-within:ring-[#1B9A46]">
-                  <Phone className="w-4 h-4 text-[#64748B]" />
-                  <input type="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+919845000222" className="flex-1 text-sm focus:outline-none text-[#14291D]" />
-                </div>
-              </div>
-
-              {otpSent && (
-                <div className="space-y-2">
-                  <label className="block text-xs font-semibold text-[#14291D]">Enter 6-Digit OTP</label>
-                  <div className="flex items-center gap-2.5 border border-[#E5E7EB] rounded-xl px-3.5 py-2.5">
-                    <KeyRound className="w-4 h-4 text-[#64748B]" />
-                    <input type="text" required value={otp} onChange={(e) => setOtp(e.target.value)} placeholder="Enter OTP" className="flex-1 text-sm font-mono focus:outline-none text-[#14291D]" />
-                  </div>
-                  {otpHint && (
-                    <div className="p-2.5 rounded-xl bg-[#F4F9F5] border border-[#E5E7EB] text-xs text-[#14291D]">
-                      OTP dispatched to <b>{phone}</b>. Local verification code: <b className="font-mono text-[#1B9A46]">{otpHint}</b>
-                    </div>
+        {/* Role Selector (Two Large Role Cards) */}
+        {mode !== 'forgot' && (
+          <div className="space-y-2.5">
+            <div className="text-xs font-bold uppercase tracking-wider text-gray-500">
+              {t('selectRoleTitle')}
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setRole('farmer');
+                  setError(null);
+                }}
+                className={`rounded-xl border-2 p-3.5 text-left transition flex flex-col gap-1.5 ${
+                  role === 'farmer'
+                    ? 'border-[#1B9A46] bg-emerald-50 text-[#14291D] shadow-sm'
+                    : 'border-[#E5E7EB] bg-white text-gray-600 hover:border-gray-300'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <Sprout className={`w-5 h-5 ${role === 'farmer' ? 'text-[#1B9A46]' : 'text-gray-400'}`} />
+                  {role === 'farmer' && (
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#1B9A46]" />
                   )}
                 </div>
-              )}
-
-              <button disabled={loading} type="submit" className="w-full py-3.5 rounded-xl bg-[#1B9A46] hover:bg-[#158039] text-white font-semibold text-sm shadow-sm transition tap-target">
-                {loading ? 'Processing...' : otpSent ? 'Verify OTP & Enter Portal' : 'Send OTP to Mobile'}
+                <div className="font-bold text-sm">{t('roleFarmerTitle')}</div>
+                <div className="text-[11px] opacity-80">{t('roleFarmerSub')}</div>
               </button>
-            </form>
-          )}
 
-          {tab === 'signup' && (
-            <form onSubmit={(e) => handleEmailAuth(e, true)} className="space-y-3.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setRole('buyer');
+                  setError(null);
+                }}
+                className={`rounded-xl border-2 p-3.5 text-left transition flex flex-col gap-1.5 ${
+                  role === 'buyer'
+                    ? 'border-[#1B9A46] bg-emerald-50 text-[#14291D] shadow-sm'
+                    : 'border-[#E5E7EB] bg-white text-gray-600 hover:border-gray-300'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <ShoppingBag className={`w-5 h-5 ${role === 'buyer' ? 'text-[#1B9A46]' : 'text-gray-400'}`} />
+                  {role === 'buyer' && (
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#1B9A46]" />
+                  )}
+                </div>
+                <div className="font-bold text-sm">{t('roleBuyerTitle')}</div>
+                <div className="text-[11px] opacity-80">{t('roleBuyerSub')}</div>
+              </button>
+            </div>
+
+            <div className="rounded-lg bg-[#14291D] text-white px-3 py-2 text-xs font-semibold flex items-center justify-between">
+              <span>
+                {mode === 'login' ? t('loggingInAs') : t('registeringAs')}: {roleLabel}
+              </span>
+              <span className="text-[#4ADE80] uppercase text-[10px] tracking-wider">{role}</span>
+            </div>
+          </div>
+        )}
+
+        {/* Mode Tabs: Login / Create Account */}
+        {mode !== 'forgot' && (
+          <div className="grid grid-cols-2 rounded-xl bg-gray-100 p-1 text-xs font-bold">
+            <button
+              type="button"
+              onClick={() => {
+                setMode('login');
+                setError(null);
+              }}
+              className={`rounded-lg py-2 transition ${
+                mode === 'login' ? 'bg-white text-[#14291D] shadow-sm' : 'text-gray-600'
+              }`}
+            >
+              {t('loginTab')}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMode('register');
+                setError(null);
+              }}
+              className={`rounded-lg py-2 transition ${
+                mode === 'register' ? 'bg-white text-[#14291D] shadow-sm' : 'text-gray-600'
+              }`}
+            >
+              {t('createAccountTab')}
+            </button>
+          </div>
+        )}
+
+        {error && (
+          <div className="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs text-red-700 flex items-start gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{error}</span>
+          </div>
+        )}
+
+        {successMsg && (
+          <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs text-emerald-800">
+            {successMsg}
+          </div>
+        )}
+
+        {/* LOGIN FORM */}
+        {mode === 'login' && (
+          <form onSubmit={handleLogin} className="space-y-4">
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">{t('mobileLabel')}</label>
+              <input
+                type="tel"
+                inputMode="numeric"
+                value={loginMobile}
+                onChange={(e) => setLoginMobile(e.target.value)}
+                placeholder={t('mobilePlaceholder')}
+                className="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm focus:border-[#1B9A46] focus:outline-none"
+                required
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">{t('passwordLabel')}</label>
+              <div className="relative">
+                <input
+                  type={showLoginPw ? 'text' : 'password'}
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  placeholder={t('passwordPlaceholder')}
+                  className="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 pr-10 text-sm focus:border-[#1B9A46] focus:outline-none"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowLoginPw((v) => !v)}
+                  className="absolute inset-y-0 right-3 flex items-center text-gray-500 hover:text-gray-700"
+                  aria-label="Toggle password visibility"
+                >
+                  {showLoginPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={busy}
+              className="w-full rounded-xl bg-[#1B9A46] hover:bg-[#158038] text-white font-semibold py-2.5 text-sm transition disabled:opacity-50"
+            >
+              {busy ? t('signingIn') : `${t('loginBtn')} (${roleLabel})`}
+            </button>
+
+            <div className="flex items-center justify-between pt-1 text-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('forgot');
+                  setForgotStep('request');
+                  setForgotMobile(loginMobile);
+                  setError(null);
+                  setSuccessMsg(null);
+                }}
+                className="font-semibold text-[#1B9A46] hover:underline"
+              >
+                {t('forgotPasswordLink')}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('register');
+                  setError(null);
+                }}
+                className="font-semibold text-gray-600 hover:text-[#14291D]"
+              >
+                {t('createAccountTab')}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {/* CREATE ACCOUNT FORM */}
+        {mode === 'register' && (
+          <form onSubmit={handleRegister} className="space-y-3.5">
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">{t('fullNameLabel')}</label>
+              <input
+                type="text"
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                placeholder={t('fullNamePlaceholder')}
+                className="w-full rounded-xl border border-gray-300 px-3.5 py-2 text-sm focus:border-[#1B9A46] focus:outline-none"
+                required
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">{t('mobileLabel')}</label>
+              <input
+                type="tel"
+                inputMode="numeric"
+                value={regMobile}
+                onChange={(e) => setRegMobile(e.target.value)}
+                placeholder={t('mobilePlaceholder')}
+                className="w-full rounded-xl border border-gray-300 px-3.5 py-2 text-sm focus:border-[#1B9A46] focus:outline-none"
+                required
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-[#14291D] mb-1">Account Role</label>
-                <select value={role} onChange={(e) => setRole(e.target.value as any)} className="w-full p-2.5 rounded-xl border border-[#E5E7EB] text-sm">
-                  <option value="farmer">Farmer (Grower / Seller)</option>
-                  <option value="buyer">Buyer (Wholesaler / Processor / Hotel)</option>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">{t('districtLabel')}</label>
+                <input
+                  type="text"
+                  value={district}
+                  onChange={(e) => setDistrict(e.target.value)}
+                  placeholder={t('districtPlaceholder')}
+                  className="w-full rounded-xl border border-gray-300 px-3.5 py-2 text-sm focus:border-[#1B9A46] focus:outline-none"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">{t('stateLabel')}</label>
+                <select
+                  value={stateName}
+                  onChange={(e) => setStateName(e.target.value)}
+                  className="w-full rounded-xl border border-gray-300 px-3 py-2 text-sm bg-white focus:border-[#1B9A46] focus:outline-none"
+                  required
+                >
+                  {indianStates.map((st) => (
+                    <option key={st} value={st}>
+                      {st}
+                    </option>
+                  ))}
                 </select>
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#14291D] mb-1">Full Name</label>
-                <div className="flex items-center gap-2.5 border border-[#E5E7EB] rounded-xl px-3.5 py-2.5">
-                  <User className="w-4 h-4 text-[#64748B]" />
-                  <input type="text" required value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="e.g. Mahesh Gowda" className="flex-1 text-sm focus:outline-none text-[#14291D]" />
-                </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">{t('accountRoleLabel')}</label>
+              <div className="w-full rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-[#14291D]">
+                {role === 'farmer'
+                  ? `${t('roleFarmerTitle')} (${t('roleFarmerSub')})`
+                  : `${t('roleBuyerTitle')} (${t('roleBuyerSub')})`}
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#14291D] mb-1">Email Address</label>
-                <div className="flex items-center gap-2.5 border border-[#E5E7EB] rounded-xl px-3.5 py-2.5">
-                  <Mail className="w-4 h-4 text-[#64748B]" />
-                  <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="farmer@example.com" className="flex-1 text-sm focus:outline-none text-[#14291D]" />
-                </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">{t('passwordLabel')}</label>
+              <div className="relative">
+                <input
+                  type={showRegPw ? 'text' : 'password'}
+                  value={regPassword}
+                  onChange={(e) => setRegPassword(e.target.value)}
+                  placeholder={t('passwordPlaceholder')}
+                  className="w-full rounded-xl border border-gray-300 px-3.5 py-2 pr-10 text-sm focus:border-[#1B9A46] focus:outline-none"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowRegPw((v) => !v)}
+                  className="absolute inset-y-0 right-3 flex items-center text-gray-500"
+                  aria-label="Toggle password visibility"
+                >
+                  {showRegPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#14291D] mb-1">Create Password (min 4 characters)</label>
-                <div className="flex items-center gap-2.5 border border-[#E5E7EB] rounded-xl px-3.5 py-2.5">
-                  <Lock className="w-4 h-4 text-[#64748B]" />
-                  <input type="password" required minLength={4} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Choose a secure password" className="flex-1 text-sm focus:outline-none text-[#14291D]" />
-                </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">{t('confirmPasswordLabel')}</label>
+              <div className="relative">
+                <input
+                  type={showRegConfirmPw ? 'text' : 'password'}
+                  value={regConfirmPassword}
+                  onChange={(e) => setRegConfirmPassword(e.target.value)}
+                  placeholder={t('confirmPasswordPlaceholder')}
+                  className="w-full rounded-xl border border-gray-300 px-3.5 py-2 pr-10 text-sm focus:border-[#1B9A46] focus:outline-none"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowRegConfirmPw((v) => !v)}
+                  className="absolute inset-y-0 right-3 flex items-center text-gray-500"
+                  aria-label="Toggle confirm password visibility"
+                >
+                  {showRegConfirmPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
               </div>
-              <button disabled={loading} type="submit" className="w-full py-3.5 rounded-xl bg-[#1B9A46] hover:bg-[#158039] text-white font-semibold text-sm shadow-sm transition tap-target">
-                {loading ? 'Creating Account...' : 'Create Account & Continue'}
+            </div>
+
+            <button
+              type="submit"
+              disabled={busy}
+              className="w-full rounded-xl bg-[#1B9A46] hover:bg-[#158038] text-white font-semibold py-2.5 text-sm transition disabled:opacity-50"
+            >
+              {busy ? t('creatingAccount') : t('createAccountBtn')}
+            </button>
+          </form>
+        )}
+
+        {/* FORGOT PASSWORD OTP FLOW */}
+        {mode === 'forgot' && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 font-bold text-sm text-[#14291D]">
+                <KeyRound className="w-4 h-4 text-[#1B9A46]" />
+                <span>{t('forgotTitle')}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('login');
+                  setError(null);
+                  setSuccessMsg(null);
+                }}
+                className="text-xs font-semibold text-gray-500 hover:text-[#14291D] inline-flex items-center gap-1"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                {t('backToLogin')}
               </button>
-              <p className="text-[11px] text-center text-[#64748B] flex items-center justify-center gap-1">
-                <MapPin className="w-3.5 h-3.5" /> Or use Phone + OTP tab for mobile number registration
-              </p>
-            </form>
-          )}
-        </div>
+            </div>
+
+            {smsBanner && (
+              <div className="rounded-xl bg-amber-50 border border-amber-300 p-3 text-xs text-amber-900 space-y-1">
+                <div className="font-bold">{smsBanner}</div>
+                {devOtpHint && (
+                  <div>
+                    Dev OTP: <span className="font-mono font-bold text-sm">{devOtpHint}</span>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {forgotStep === 'request' && (
+              <form onSubmit={handleForgotRequest} className="space-y-3">
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">{t('mobileLabel')}</label>
+                  <input
+                    type="tel"
+                    inputMode="numeric"
+                    value={forgotMobile}
+                    onChange={(e) => setForgotMobile(e.target.value)}
+                    placeholder={t('mobilePlaceholder')}
+                    className="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm focus:border-[#1B9A46] focus:outline-none"
+                    required
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="w-full rounded-xl bg-[#1B9A46] hover:bg-[#158038] text-white font-semibold py-2.5 text-sm"
+                >
+                  {t('sendOtpBtn')}
+                </button>
+              </form>
+            )}
+
+            {forgotStep === 'verify' && (
+              <form onSubmit={handleForgotVerify} className="space-y-3">
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">{t('otpLabel')}</label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={forgotOtp}
+                    onChange={(e) => setForgotOtp(e.target.value)}
+                    placeholder="123456"
+                    className="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm font-mono tracking-widest focus:border-[#1B9A46] focus:outline-none"
+                    required
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="w-full rounded-xl bg-[#1B9A46] hover:bg-[#158038] text-white font-semibold py-2.5 text-sm"
+                >
+                  {t('verifyOtpBtn')}
+                </button>
+              </form>
+            )}
+
+            {forgotStep === 'reset' && (
+              <form onSubmit={handleForgotReset} className="space-y-3">
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">{t('newPasswordLabel')}</label>
+                  <div className="relative">
+                    <input
+                      type={showForgotPw ? 'text' : 'password'}
+                      value={forgotNewPw}
+                      onChange={(e) => setForgotNewPw(e.target.value)}
+                      placeholder={t('passwordPlaceholder')}
+                      className="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 pr-10 text-sm focus:border-[#1B9A46] focus:outline-none"
+                      required
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowForgotPw((v) => !v)}
+                      className="absolute inset-y-0 right-3 flex items-center text-gray-500"
+                    >
+                      {showForgotPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">{t('confirmPasswordLabel')}</label>
+                  <input
+                    type={showForgotPw ? 'text' : 'password'}
+                    value={forgotConfirmPw}
+                    onChange={(e) => setForgotConfirmPw(e.target.value)}
+                    placeholder={t('confirmPasswordPlaceholder')}
+                    className="w-full rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm focus:border-[#1B9A46] focus:outline-none"
+                    required
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="w-full rounded-xl bg-[#1B9A46] hover:bg-[#158038] text-white font-semibold py-2.5 text-sm"
+                >
+                  {t('resetPasswordBtn')}
+                </button>
+              </form>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
-};
+}

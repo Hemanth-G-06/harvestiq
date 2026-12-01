@@ -1,10 +1,7 @@
-# TOMATOVERSE — Smart Tomato Post-Harvest Intelligence Platform
+# HARVESTIQ — Smart Tomato Post-Harvest Intelligence Platform
 
 > *"Every Crate Counts. Every Harvest Earns."*  
-> Built for smallholder tomato farmers (< 2 hectares) starting in **Mysuru, Karnataka**, answering three core daily questions:
-> 1. **Which crate should I sell first?**
-> 2. **Where should I sell it (for highest net ₹ in hand)?**
-> 3. **What should I do right now to prevent losses?**
+> Dual role-based platform for smallholder tomato farmers (**5 Modules**: HarvestVision, FreshGuard, MandiConnect, HarvestOptimizer, SmartLogistics) and buyers (**MandiConnect Buyer Marketplace**), with mandatory 10-digit mobile authentication and 8-language UI & Voice support.
 
 ---
 
@@ -15,11 +12,11 @@ Per project requirements, **all existing sensor firmware and sensor server code 
 - `backend/` (Node.js MQTT + WebSocket sensor bridge on port `5001`) — untouched
 - `frontend/src/hooks/useWebsocketTelemetry.js` & `frontend/src/pages/LiveSensorData.js` — untouched
 
-**How TomatoVerse connects to the existing sensor stack:**
+**How HARVESTIQ connects to the existing sensor stack:**
 - Renamed in UI as **"Crate & Storage Sensor Bridge (Live ESP32)"**.
 - `tomatoverse_backend/app/services/sensor_bridge.py` and `tomatoverse_frontend/src/hooks/useLiveStream.ts` listen to the `:5001` Node sensor bridge (`GET /api/telemetry/latest` & `ws://localhost:5001/ws`).
 - Real hardware packets are tagged **`LIVE`** (`temperature` → crate ambient °C, `humidity` → crate RH %, `ldrPct` → sunlight exposure alert, `soilPct` → isolated **"Soil / Env Moisture – pre-harvest, optional"** card). Missing crate weight is **never** fabricated from soil/compaction readings.
-- New HX711 + DHT22/SHT31 crate firmware is also provided in [`firmware/tomatoverse_crate_node.ino`](file:///d:/AGRIVERSE/firmware/tomatoverse_crate_node.ino) posting directly to `POST /ingest/reading` with `X-Device-Token` auth.
+- Existing crate firmware in [`firmware/`](file:///E:/TOMATOVERSE/firmware/) remains untouched (`POST /ingest/reading` with `X-Device-Token` auth).
 
 ---
 

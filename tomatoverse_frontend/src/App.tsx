@@ -13,13 +13,23 @@ import {
   X,
   ChevronRight,
   User as UserIcon,
-  Globe
+  Globe,
+  ShoppingBag,
+  UserCog
 } from 'lucide-react';
-import { apiFetch, getStoredToken, setStoredToken } from './lib/api';
-import { useT } from './i18n';
+import {
+  apiFetch,
+  clearAllClientSessionData,
+  getStoredLanguage,
+  setStoredLanguage,
+  setStoredToken,
+  setUnauthorizedHandler
+} from './lib/api';
+import { IS_RTL, LANGUAGE_LABELS, applyLanguageDirection, useT } from './i18n';
 import type { Language, UserProfile } from './lib/types';
 import { useLiveStream } from './hooks/useLiveStream';
-import { LoginOnboarding } from './pages/LoginOnboarding';
+import LoginOnboarding from './pages/LoginOnboarding';
+import BuyerPortalPage from './pages/BuyerPortalPage';
 import { DashboardPage, type NavTab } from './pages/DashboardPage';
 import { HarvestVisionPage } from './pages/HarvestVisionPage';
 import { FreshGuardPage } from './pages/FreshGuardPage';
@@ -28,26 +38,72 @@ import { HarvestOptimizerPage } from './pages/HarvestOptimizerPage';
 import { SmartLogisticsPage } from './pages/SmartLogisticsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { MoistureTypeModal } from './components/MoistureTypeModal';
-import { FloatingVoiceAssistant } from './components/FloatingVoiceAssistant';
+import FloatingVoiceAssistant from './components/FloatingVoiceAssistant';
+
+const SUPPORTED_LANGS: Language[] = ['en', 'kn', 'hi', 'te', 'ta', 'ml', 'mr', 'ur'];
+const FARMER_TABS: NavTab[] = [
+  'dashboard',
+  'harvestvision',
+  'freshguard',
+  'mandiconnect',
+  'harvestoptimizer',
+  'smartlogistics',
+  'settings'
+];
+
+function isSupportedLang(v: any): v is Language {
+  return SUPPORTED_LANGS.includes(v);
+}
 
 export function App() {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
-  const [language, setLanguage] = useState<Language>('en');
+  const [language, setLanguage] = useState<Language>(() => {
+    const saved = getStoredLanguage();
+    return isSupportedLang(saved) ? saved : 'en';
+  });
   const [tab, setTab] = useState<NavTab>('dashboard');
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [buyerProfileOpen, setBuyerProfileOpen] = useState(false);
   const [selectedBatchId, setSelectedBatchId] = useState<string | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
   const [lastRefreshed, setLastRefreshed] = useState<string>(new Date().toLocaleTimeString());
 
   const t = useT(language);
 
+  useEffect(() => {
+    applyLanguageDirection(language);
+    setStoredLanguage(language);
+  }, [language]);
+
   const triggerRefresh = useCallback(() => {
     setRefreshTick((n) => n + 1);
     setLastRefreshed(new Date().toLocaleTimeString());
   }, []);
 
-  const { existingBridgePacket, offlineMode } = useLiveStream(triggerRefresh);
+  const isFarmerSession = Boolean(user && !user.needs_mobile_setup && user.role !== 'buyer');
+  const { existingBridgePacket, offlineMode } = useLiveStream(triggerRefresh, isFarmerSession);
+
+  // Sync URL tab on initial load + back/forward navigation
+  const syncPathForUser = useCallback((currentUser: UserProfile | null, currentTab: NavTab) => {
+    if (typeof window === 'undefined') return;
+    if (!currentUser || currentUser.needs_mobile_setup) {
+      if (window.location.pathname !== '/login') {
+        window.history.replaceState(null, '', '/login');
+      }
+      return;
+    }
+    if (currentUser.role === 'buyer') {
+      if (window.location.pathname !== '/buyer/mandiconnect') {
+        window.history.replaceState(null, '', '/buyer/mandiconnect');
+      }
+      return;
+    }
+    const targetPath = `/farmer/${currentTab}`;
+    if (!window.location.pathname.startsWith('/farmer/') && !window.location.search.includes('batch=')) {
+      window.history.replaceState(null, '', targetPath);
+    }
+  }, []);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -55,70 +111,178 @@ export function App() {
     if (qrBatch) {
       setSelectedBatchId(qrBatch);
       setTab('harvestvision');
+      return;
+    }
+    const m = window.location.pathname.match(/^\/farmer\/([a-z]+)$/);
+    if (m && FARMER_TABS.includes(m[1] as NavTab)) {
+      setTab(m[1] as NavTab);
     }
   }, []);
 
   useEffect(() => {
-    const token = getStoredToken();
-    if (!token) {
-      setAuthChecked(true);
-      return;
-    }
-    apiFetch<UserProfile>('/me', {}, 'user_profile')
+    setUnauthorizedHandler(() => {
+      clearAllClientSessionData();
+      setUser(null);
+      setDrawerOpen(false);
+      window.history.replaceState(null, '', '/login');
+    });
+    return () => setUnauthorizedHandler(null);
+  }, []);
+
+  useEffect(() => {
+    apiFetch<UserProfile>('/me')
       .then((u) => {
         setUser(u);
-        if (u.language === 'kn' || u.language === 'hi' || u.language === 'en') {
-          setLanguage(u.language);
+        const uLang = u.preferred_language || u.language;
+        if (isSupportedLang(uLang)) {
+          setLanguage(uLang);
         }
       })
-      .catch(() => setStoredToken(null))
+      .catch(() => {
+        clearAllClientSessionData();
+        setUser(null);
+      })
       .finally(() => setAuthChecked(true));
   }, []);
 
+  useEffect(() => {
+    if (!authChecked) return;
+    syncPathForUser(user, tab);
+  }, [authChecked, user, tab, syncPathForUser]);
+
   const handleLanguageChange = async (next: Language) => {
     setLanguage(next);
-    if (user) {
+    setStoredLanguage(next);
+    applyLanguageDirection(next);
+    if (user && !user.needs_mobile_setup) {
       try {
-        const updated = await apiFetch<UserProfile>('/me/onboarding', {
+        const res = await apiFetch<{ user: UserProfile }>('/settings/profile', {
           method: 'PATCH',
-          body: JSON.stringify({ language: next })
+          body: JSON.stringify({ language: next, preferred_language: next })
         });
-        setUser(updated);
+        if (res.user) setUser(res.user);
       } catch {
-        // offline language switch works locally
+        // local switch still active if offline
       }
     }
   };
 
-  const logout = () => {
-    setStoredToken(null);
+  const logout = async () => {
+    try {
+      await apiFetch('/auth/logout', { method: 'POST' });
+    } catch {
+      // clear locally regardless
+    }
+    clearAllClientSessionData();
     setUser(null);
     setDrawerOpen(false);
+    setBuyerProfileOpen(false);
+    window.history.replaceState(null, '', '/login');
   };
 
   if (!authChecked) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#F4F9F5] text-[#14291D] font-bold">
-        Loading TOMATOVERSE...
+        Loading HARVESTIQ...
       </div>
     );
   }
 
-  if (!user) {
+  // Mandatory auth gate + one-time legacy mobile setup gate
+  if (!user || user.needs_mobile_setup) {
     return (
       <LoginOnboarding
         language={language}
-        onChangeLanguage={handleLanguageChange}
-        onAuthenticated={(u) => {
+        onLanguageChange={handleLanguageChange}
+        onAuthenticated={(token, u) => {
+          setStoredToken(token);
           setUser(u);
-          if (u.language === 'kn' || u.language === 'hi' || u.language === 'en') {
-            setLanguage(u.language);
-          }
+          const uLang = u.preferred_language || u.language;
+          if (isSupportedLang(uLang)) setLanguage(uLang);
         }}
+        legacySetupUser={user?.needs_mobile_setup ? user : null}
+        onLegacySetupComplete={(updated) => setUser(updated)}
+        onLogout={user ? () => void logout() : undefined}
       />
     );
   }
 
+  // STRICT ROLE GATE: BUYER PORTAL (ONLY MandiConnect + Profile + Notifications + Logout + Voice Assistant)
+  if (user.role === 'buyer') {
+    return (
+      <div dir={IS_RTL[language] ? 'rtl' : 'ltr'} className="min-h-screen bg-[#F4F9F5] text-[#14291D] flex flex-col">
+        <header className="sticky top-0 z-30 bg-white border-b border-[#E5E7EB]">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <img src="/tomato-icon.svg" alt="HARVESTIQ" className="w-9 h-9" />
+              <div>
+                <div className="font-extrabold text-base sm:text-lg text-[#14291D] leading-none">{t.appName}</div>
+                <div className="text-[11px] font-medium text-[#64748B] mt-0.5 hidden sm:block">
+                  {t.roleBuyerTitle} — {t.mandiConnect}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-1.5 border border-[#E5E7EB] rounded-xl px-2.5 py-1.5 bg-[#F4F9F5]">
+                <Globe className="w-3.5 h-3.5 text-[#1B9A46]" />
+                <select
+                  aria-label="Language switcher"
+                  value={language}
+                  onChange={(e) => void handleLanguageChange(e.target.value as Language)}
+                  className="text-xs font-semibold text-[#14291D] bg-transparent focus:outline-none"
+                >
+                  {SUPPORTED_LANGS.map((code) => (
+                    <option key={code} value={code}>
+                      {LANGUAGE_LABELS[code]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setBuyerProfileOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#E5E7EB] bg-white hover:bg-[#F4F9F5] text-xs font-semibold text-[#14291D]"
+              >
+                <UserCog className="w-4 h-4 text-[#1B9A46]" />
+                <span className="hidden sm:inline">{t.profile}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void logout()}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-red-200 bg-white hover:bg-red-50 text-red-700 text-xs font-semibold"
+              >
+                <LogOut className="w-4 h-4" />
+                <span className="hidden sm:inline">{t.logout}</span>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 pb-24">
+          <div className="mb-4 inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-[#E5E7EB] text-xs font-semibold text-[#14291D]">
+            <ShoppingBag className="w-3.5 h-3.5 text-[#1B9A46]" />
+            <span>
+              {user.name} ({t.roleBuyerTitle})
+            </span>
+          </div>
+          <BuyerPortalPage
+            user={user}
+            language={language}
+            onUserUpdated={setUser}
+            showProfileModal={buyerProfileOpen}
+            onCloseProfileModal={() => setBuyerProfileOpen(false)}
+          />
+        </main>
+
+        <FloatingVoiceAssistant language={language} userRole="buyer" />
+      </div>
+    );
+  }
+
+  // FARMER / ADMIN DASHBOARD (5 Modules Preserved)
   const navItems: Array<{ id: NavTab; label: string; desc: string; icon: React.ReactNode }> = [
     { id: 'dashboard', label: 'Dashboard', desc: '5-module farm overview & KPIs', icon: <LayoutGrid className="w-5 h-5" /> },
     { id: 'harvestvision', label: 'HarvestVision', desc: 'Batch registry, CV quality & QR', icon: <Camera className="w-5 h-5" /> },
@@ -126,7 +290,7 @@ export function App() {
     { id: 'mandiconnect', label: 'MandiConnect', desc: 'Prices, buyers, offers & net return', icon: <TrendingUp className="w-5 h-5" /> },
     { id: 'harvestoptimizer', label: 'HarvestOptimizer', desc: 'Sell-first ranking & split-sale', icon: <Sparkles className="w-5 h-5" /> },
     { id: 'smartlogistics', label: 'SmartLogistics', desc: 'Transport, shared trips & sales', icon: <Truck className="w-5 h-5" /> },
-    { id: 'settings', label: 'Settings', desc: 'Sensors, rules & admin Test Mode', icon: <SettingsIcon className="w-5 h-5" /> }
+    { id: 'settings', label: 'Settings', desc: 'Profile, sensors & preferences', icon: <SettingsIcon className="w-5 h-5" /> }
   ];
 
   const moduleMeta: Record<NavTab, { title: string; subtitle: string; crumb: string }> = {
@@ -147,7 +311,7 @@ export function App() {
     },
     mandiconnect: {
       title: 'MandiConnect — Prices, Buyers, Offers & Net Return',
-      subtitle: 'Compare Karnataka mandi prices and direct buyer offers after transport, commission, and quality discounts.',
+      subtitle: 'Compare mandi prices, publish batches for direct buyers, manage incoming offers, and calculate net returns.',
       crumb: 'MandiConnect'
     },
     harvestoptimizer: {
@@ -161,8 +325,8 @@ export function App() {
       crumb: 'SmartLogistics'
     },
     settings: {
-      title: 'Settings & Admin Controls',
-      subtitle: 'Configure language, moisture sensor isolation, editable scoring rules, and Admin TEST MODE.',
+      title: 'Profile, Sensors & Account Settings',
+      subtitle: 'Update farmer profile, password, mobile number, language, moisture sensor isolation, and platform rules.',
       crumb: 'Settings'
     }
   };
@@ -172,24 +336,25 @@ export function App() {
   const selectTab = (next: NavTab) => {
     setTab(next);
     setDrawerOpen(false);
+    window.history.replaceState(null, '', `/farmer/${next}`);
   };
 
   const openBatchInHarvestVision = (batchId: string) => {
     setSelectedBatchId(batchId);
-    setTab('harvestvision');
+    selectTab('harvestvision');
   };
 
   return (
-    <div className="min-h-screen bg-white text-[#14291D] flex flex-col">
+    <div dir={IS_RTL[language] ? 'rtl' : 'ltr'} className="min-h-screen bg-white text-[#14291D] flex flex-col">
       {/* 1. Top Navigation Bar (Header) */}
       <header className="sticky top-0 z-30 bg-white border-b border-[#E5E7EB] no-print">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           <button onClick={() => selectTab('dashboard')} className="flex items-center gap-2.5 text-left">
-            <img src="/tomato-icon.svg" alt="TOMATOVERSE" className="w-9 h-9" />
+            <img src="/tomato-icon.svg" alt="HARVESTIQ" className="w-9 h-9" />
             <div>
               <div className="font-bold text-base sm:text-lg text-[#14291D] leading-none">{t.appName}</div>
               <div className="text-[11px] font-medium text-[#64748B] mt-0.5 hidden sm:block">
-                Smart Tomato Post-Harvest Platform
+                {t.tagline}
               </div>
             </div>
           </button>
@@ -236,11 +401,11 @@ export function App() {
           <div className="flex flex-col h-full overflow-hidden">
             <div className="px-5 py-4 border-b border-[#E5E7EB] bg-[#F4F9F5] flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <img src="/tomato-icon.svg" alt="TOMATOVERSE" className="w-7 h-7" />
+                <img src="/tomato-icon.svg" alt="HARVESTIQ" className="w-7 h-7" />
                 <div>
                   <div className="font-bold text-sm text-[#14291D]">Navigation</div>
                   <div className="text-[11px] text-[#64748B]">
-                    {user.village}, {user.district} ({user.role})
+                    {user.district}, {user.state} ({user.role})
                   </div>
                 </div>
               </div>
@@ -284,16 +449,19 @@ export function App() {
                 <select
                   aria-label="Language switcher"
                   value={language}
-                  onChange={(e) => handleLanguageChange(e.target.value as Language)}
+                  onChange={(e) => void handleLanguageChange(e.target.value as Language)}
                   className="rounded-xl border border-[#E5E7EB] px-2.5 py-1.5 text-xs font-semibold bg-white text-[#14291D]"
                 >
-                  <option value="en">English (en-IN)</option>
-                  <option value="kn">ಕನ್ನಡ (kn-IN)</option>
-                  <option value="hi">हिन्दी (hi-IN)</option>
+                  {SUPPORTED_LANGS.map((code) => (
+                    <option key={code} value={code}>
+                      {LANGUAGE_LABELS[code]}
+                    </option>
+                  ))}
                 </select>
               </div>
+
               <button
-                onClick={logout}
+                onClick={() => void logout()}
                 className="w-full py-2.5 px-3 rounded-xl border border-red-200 bg-white hover:bg-red-50 text-red-700 font-semibold text-xs flex items-center justify-center gap-2 tap-target"
               >
                 <LogOut className="w-4 h-4" /> {t.logout}
@@ -328,7 +496,7 @@ export function App() {
             <p className="text-sm text-[#64748B] max-w-3xl">{activeMeta.subtitle}</p>
             <p className="text-xs text-[#64748B] pt-0.5">
               Account: <span className="font-semibold text-[#14291D]">{user.name}</span> ({user.role}) · Location:{' '}
-              {user.village}, {user.district}
+              {user.district}, {user.state}
             </p>
           </div>
         </div>
@@ -366,7 +534,7 @@ export function App() {
             <SettingsPage
               user={user}
               language={language}
-              onChangeLanguage={handleLanguageChange}
+              onChangeLanguage={(l) => void handleLanguageChange(l)}
               onUserUpdated={setUser}
               onRefresh={triggerRefresh}
             />
@@ -375,7 +543,11 @@ export function App() {
       </main>
 
       <MoistureTypeModal user={user} language={language} onUpdated={setUser} />
-      <FloatingVoiceAssistant language={language} selectedBatchId={selectedBatchId} />
+      <FloatingVoiceAssistant
+        language={language}
+        userRole={user.role}
+        onBatchFocus={openBatchInHarvestVision}
+      />
     </div>
   );
 }

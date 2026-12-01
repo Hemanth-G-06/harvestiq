@@ -1,4 +1,4 @@
-# TOMATOVERSE — System Architecture & Data Model
+# HARVESTIQ — System Architecture & Data Model
 
 > **Tagline:** *"Every Crate Counts. Every Harvest Earns."*  
 > **Target Users:** Smallholder tomato farmers (< 2 hectares) in Mysuru, Mandya, Hassan, and Bengaluru supply corridors.

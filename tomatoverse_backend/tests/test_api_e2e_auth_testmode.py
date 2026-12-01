@@ -38,22 +38,49 @@ def test_e2e_auth_roles_test_mode_and_voice_assistant(db):
     settings.ENABLE_SENSOR_BRIDGE_POLL = False
     c = SyncASGIClient(app)
 
-    # 1. Signup Farmer & Buyer, login Admin
-    r_farmer = c.post("/auth/email", json={"email": "f1@test.local", "password": "pass", "name": "Raju", "role": "farmer", "is_signup": True})
+    # 1. Register Farmer & Buyer, login Admin
+    r_farmer = c.post(
+        "/auth/register",
+        json={
+            "full_name": "Raju Farmer",
+            "mobile_number": "9880011223",
+            "password": "Password123",
+            "confirm_password": "Password123",
+            "district": "Mysuru",
+            "state": "Karnataka",
+            "role": "farmer",
+            "preferred_language": "en",
+        },
+    )
     assert r_farmer.status_code == 200
     f_hdr = {"Authorization": f"Bearer {r_farmer.json()['access_token']}"}
 
-    r_buyer = c.post("/auth/email", json={"email": "b1@test.local", "password": "pass", "name": "Hotel B", "role": "buyer", "is_signup": True})
+    r_buyer = c.post(
+        "/auth/register",
+        json={
+            "full_name": "Hotel B",
+            "mobile_number": "9880011224",
+            "password": "Password123",
+            "confirm_password": "Password123",
+            "district": "Mysuru",
+            "state": "Karnataka",
+            "role": "buyer",
+            "preferred_language": "en",
+        },
+    )
     assert r_buyer.status_code == 200
     b_hdr = {"Authorization": f"Bearer {r_buyer.json()['access_token']}"}
 
-    r_admin = c.post("/auth/email", json={"email": "admin@tomatoverse.local", "password": "admin1234", "is_signup": False})
+    r_admin = c.post(
+        "/auth/login",
+        json={"mobile_number": "9845000999", "password": "admin1234", "role": "farmer"},
+    )
     assert r_admin.status_code == 200
     a_hdr = {"Authorization": f"Bearer {r_admin.json()['access_token']}"}
 
-    # 2. Role permissions: farmer cannot toggle admin Test Mode (403) or submit buyer offer (403)
+    # 2. Role permissions: farmer cannot toggle admin Test Mode (403) or call buyer portal offer endpoint (403)
     assert c.post("/settings/test-mode?enabled=true", headers=f_hdr).status_code == 403
-    assert c.post("/mandi-connect/offers", json={"buyer_id": "x", "grade": "B", "price_per_kg_inr": 20, "quantity_kg": 10, "valid_until": "2026-12-10"}, headers=f_hdr).status_code == 403
+    assert c.post("/mandi-connect/buyer/offers", json={"batch_id": "x", "price_per_kg_inr": 20, "quantity_kg": 10, "valid_until": "2026-12-10"}, headers=f_hdr).status_code == 403
     assert c.post("/harvest-vision/batches", json={"batch_name": "X", "harvest_date": "2026-12-01", "quantity_crates": 1, "initial_weight_kg": 25}, headers=b_hdr).status_code == 403
 
     # 3. Empty DB Dashboard works cleanly without fake numbers

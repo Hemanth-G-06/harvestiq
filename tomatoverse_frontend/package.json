@@ -1,5 +1,5 @@
 {
-  "name": "tomatoverse-pwa",
+  "name": "harvestiq-pwa",
   "private": true,
   "version": "1.0.0",
   "type": "module",
@@ -10,11 +10,13 @@
   },
   "dependencies": {
     "@types/qrcode": "^1.5.6",
+    "i18next": "^27.2.10",
     "jsqr": "^1.4.0",
     "lucide-react": "^0.460.0",
     "qrcode": "^1.5.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
+    "react-i18next": "^18.0.3",
     "recharts": "^2.13.3"
   },
   "devDependencies": {

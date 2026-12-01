@@ -27,6 +27,6 @@ def extract_batch_id_from_scan(raw_code: str) -> str:
     if "batch=" in text:
         part = text.split("batch=", 1)[1]
         return part.split("&", 1)[0].strip().upper()
-    if text.upper().startswith("TOMATOVERSE:"):
+    if text.upper().startswith("HARVESTIQ:") or text.upper().startswith("TOMATOVERSE:"):
         return text.split(":", 1)[1].strip().upper()
     return text.upper()

@@ -1,8 +1,8 @@
 {
-  "name": "tomatoverse",
+  "name": "harvestiq",
   "version": "1.0.0",
   "private": true,
-  "description": "TOMATOVERSE – Smart Tomato Post-Harvest Intelligence Platform (with preserved ESP32 sensor bridge)",
+  "description": "HARVESTIQ – Smart Tomato Post-Harvest Intelligence Platform (with preserved ESP32 sensor bridge)",
   "scripts": {
     "start": "node scripts/start-all.js",
     "backend": "node scripts/start-backend.js",

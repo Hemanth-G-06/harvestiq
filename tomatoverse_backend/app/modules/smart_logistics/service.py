@@ -418,10 +418,17 @@ def record_completed_sale(
         new_sold = round(float(batch["sold_weight_kg"]) + payload.quantity_kg, 2)
         new_rem = max(0.0, round(remaining - payload.quantity_kg, 2))
         new_status = "sold" if new_rem <= 0.01 else "partial"
+        new_pub_qty = min(float(batch.get("published_quantity_kg") or 0.0), new_rem)
+        new_pub = 0 if new_rem <= 0.01 else (1 if batch.get("published") and new_pub_qty > 0.01 else 0)
 
         conn.execute(
-            "UPDATE batches SET sold_weight_kg = ?, remaining_weight_kg = ?, status = ?, updated_at = ? WHERE batch_id = ?",
-            (new_sold, new_rem, new_status, now, payload.batch_id),
+            """
+            UPDATE batches
+            SET sold_weight_kg = ?, remaining_weight_kg = ?, status = ?,
+                published = ?, published_quantity_kg = ?, updated_at = ?
+            WHERE batch_id = ?
+            """,
+            (new_sold, new_rem, new_status, new_pub, round(new_pub_qty, 2), now, payload.batch_id),
         )
         conn.execute(
             """

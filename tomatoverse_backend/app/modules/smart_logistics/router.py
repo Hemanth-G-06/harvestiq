@@ -4,7 +4,7 @@ from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
-from app.core.auth import get_current_user, require_roles
+from app.core.auth import require_roles
 from app.modules.smart_logistics.service import (
     add_transport_option,
     create_transport_request,
@@ -28,7 +28,7 @@ router = APIRouter(prefix="/smart-logistics", tags=["SmartLogistics"])
 
 
 @router.get("/options")
-async def api_list_transport_options(_: Dict[str, Any] = Depends(get_current_user)) -> Dict[str, Any]:
+async def api_list_transport_options(_: Dict[str, Any] = Depends(require_roles("farmer", "admin"))) -> Dict[str, Any]:
     return {"success": True, "options": list_transport_options()}
 
 
@@ -45,7 +45,7 @@ async def api_add_transport_option(
 async def api_cost_estimate(
     distance_km: float = Query(..., gt=0.0, le=1000.0),
     vehicle_id: Optional[str] = Query(default=None),
-    _: Dict[str, Any] = Depends(get_current_user),
+    _: Dict[str, Any] = Depends(require_roles("farmer", "admin")),
 ) -> Dict[str, Any]:
     vehicle = None
     if vehicle_id:
@@ -55,7 +55,7 @@ async def api_cost_estimate(
 
 
 @router.get("/requests")
-async def api_list_requests(user: Dict[str, Any] = Depends(get_current_user)) -> Dict[str, Any]:
+async def api_list_requests(user: Dict[str, Any] = Depends(require_roles("farmer", "admin"))) -> Dict[str, Any]:
     return {"success": True, "requests": list_transport_requests(uid=user["uid"], role=user["role"])}
 
 
@@ -93,14 +93,14 @@ async def api_update_request_status(
 
 
 @router.get("/shared-matches")
-async def api_shared_matches(_: Dict[str, Any] = Depends(get_current_user)) -> Dict[str, Any]:
+async def api_shared_matches(_: Dict[str, Any] = Depends(require_roles("farmer", "admin"))) -> Dict[str, Any]:
     return {"success": True, **find_shared_delivery_matches()}
 
 
 @router.get("/sales")
 async def api_list_sales(
     q: Optional[str] = Query(default=None),
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: Dict[str, Any] = Depends(require_roles("farmer", "admin")),
 ) -> Dict[str, Any]:
     rows = list_sales(uid=user["uid"], role=user["role"], q=q)
     return {"success": True, "sales": rows, "count": len(rows)}
@@ -123,10 +123,10 @@ async def api_record_sale(
 
 
 @router.get("/export/csv")
-async def api_export_csv(user: Dict[str, Any] = Depends(get_current_user)) -> Response:
+async def api_export_csv(user: Dict[str, Any] = Depends(require_roles("farmer", "admin"))) -> Response:
     csv_text = export_sales_and_deliveries_csv(uid=user["uid"], role=user["role"])
     return Response(
         content=csv_text,
         media_type="text/csv",
-        headers={"Content-Disposition": f'attachment; filename="tomatoverse_logistics_sales_{user["uid"]}.csv"'},
+        headers={"Content-Disposition": f'attachment; filename="harvestiq_logistics_sales_{user["uid"]}.csv"'},
     )

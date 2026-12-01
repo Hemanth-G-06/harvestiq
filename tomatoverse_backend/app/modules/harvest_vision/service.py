@@ -62,6 +62,8 @@ def register_batch(
         raise ValueError(f"Duplicate batch already exists ({dup['batch_id']}) with same name, harvest date, variety, and weight.")
 
     now = utc_now_iso()
+    user_row = db.query_one("SELECT state FROM users WHERE uid = ?", (uid,))
+    batch_state = payload.state or (user_row["state"] if user_row and user_row.get("state") else "Karnataka")
     with db.transaction() as conn:
         batch_id = _generate_unique_batch_id(conn, payload.harvest_date)
         grade_src = "SAMPLE" if is_sample else "MANUAL"
@@ -70,9 +72,9 @@ def register_batch(
             INSERT INTO batches (
                 batch_id, uid, batch_name, variety, harvest_date, quantity_crates,
                 initial_weight_kg, remaining_weight_kg, sold_weight_kg, spoiled_weight_kg,
-                location, ripeness_stage, grade, grade_source, defect_pct, storage_type,
+                location, state, ripeness_stage, grade, grade_source, defect_pct, storage_type,
                 status, notes, idempotency_key, is_sample, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0.0, 0.0, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0.0, 0.0, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?)
             """,
             (
                 batch_id,
@@ -84,6 +86,7 @@ def register_batch(
                 round(payload.initial_weight_kg, 2),
                 round(payload.initial_weight_kg, 2),
                 payload.location.strip(),
+                batch_state,
                 payload.ripeness_stage.value,
                 payload.grade,
                 grade_src,
@@ -188,7 +191,7 @@ def get_batch_detail(
     row = db.query_one("SELECT * FROM batches WHERE batch_id = ?", (clean_id,))
     if not row:
         raise KeyError("Batch not found")
-    if role not in ("admin", "buyer") and row["uid"] != uid:
+    if role != "admin" and row["uid"] != uid:
         raise PermissionError("Access denied to this batch")
 
     row["is_sample"] = bool(row.get("is_sample"))
@@ -259,6 +262,47 @@ def update_batch(
             VALUES (?, ?, ?, ?, ?, ?)
             """,
             (new_id("bedit"), batch_id, uid, json.dumps(changes), reason or "User edit", now),
+        )
+
+    return get_batch_detail(batch_id, uid=uid, role=role, db=db)
+
+
+def publish_batch_for_buyers(
+    batch_id: str,
+    published: bool,
+    published_quantity_kg: Optional[float],
+    asking_price_per_kg_inr: Optional[float],
+    uid: str,
+    role: str = "farmer",
+    db: Optional[Database] = None,
+) -> Dict[str, Any]:
+    db = db or get_db()
+    detail = get_batch_detail(batch_id, uid=uid, role=role, db=db)
+    batch = detail["batch"]
+    remaining = float(batch["remaining_weight_kg"])
+    now = utc_now_iso()
+
+    if published:
+        if remaining <= 0:
+            raise ValueError("Cannot publish a sold-out batch (0 kg remaining)")
+        pub_qty = round(published_quantity_kg if published_quantity_kg is not None else remaining, 2)
+        if pub_qty > remaining:
+            raise ValueError(f"Published quantity ({pub_qty} kg) cannot exceed remaining weight ({remaining} kg)")
+        if asking_price_per_kg_inr is None or asking_price_per_kg_inr <= 0:
+            raise ValueError("Asking price (₹/kg) is required when publishing for buyers")
+        db.execute(
+            """
+            UPDATE batches
+            SET published = 1, published_quantity_kg = ?, asking_price_per_kg_inr = ?,
+                published_at = ?, updated_at = ?
+            WHERE batch_id = ?
+            """,
+            (pub_qty, round(asking_price_per_kg_inr, 2), now, now, batch_id),
+        )
+    else:
+        db.execute(
+            "UPDATE batches SET published = 0, published_quantity_kg = 0.0, updated_at = ? WHERE batch_id = ?",
+            (now, batch_id),
         )
 
     return get_batch_detail(batch_id, uid=uid, role=role, db=db)
@@ -414,6 +458,47 @@ def apply_manual_grade(
             VALUES (?, ?, ?, ?, ?, ?)
             """,
             (new_id("bedit"), batch_id, uid, json.dumps(changes), payload.notes or "Manual quality verification", now),
+        )
+
+    return get_batch_detail(batch_id, uid=uid, role=role, db=db)
+
+
+def publish_batch_for_buyers(
+    batch_id: str,
+    published: bool,
+    published_quantity_kg: Optional[float],
+    asking_price_per_kg_inr: Optional[float],
+    uid: str,
+    role: str = "farmer",
+    db: Optional[Database] = None,
+) -> Dict[str, Any]:
+    db = db or get_db()
+    detail = get_batch_detail(batch_id, uid=uid, role=role, db=db)
+    batch = detail["batch"]
+    remaining = float(batch["remaining_weight_kg"])
+    now = utc_now_iso()
+
+    if published:
+        if remaining <= 0:
+            raise ValueError("Cannot publish a sold-out batch (0 kg remaining)")
+        pub_qty = round(published_quantity_kg if published_quantity_kg is not None else remaining, 2)
+        if pub_qty > remaining:
+            raise ValueError(f"Published quantity ({pub_qty} kg) cannot exceed remaining weight ({remaining} kg)")
+        if asking_price_per_kg_inr is None or asking_price_per_kg_inr <= 0:
+            raise ValueError("Asking price (₹/kg) is required when publishing for buyers")
+        db.execute(
+            """
+            UPDATE batches
+            SET published = 1, published_quantity_kg = ?, asking_price_per_kg_inr = ?,
+                published_at = ?, updated_at = ?
+            WHERE batch_id = ?
+            """,
+            (pub_qty, round(asking_price_per_kg_inr, 2), now, now, batch_id),
+        )
+    else:
+        db.execute(
+            "UPDATE batches SET published = 0, published_quantity_kg = 0.0, updated_at = ? WHERE batch_id = ?",
+            (now, batch_id),
         )
 
     return get_batch_detail(batch_id, uid=uid, role=role, db=db)

@@ -1,4 +1,4 @@
-# TOMATOVERSE — Implemented vs Planned Matrix
+# HARVESTIQ — Implemented vs Planned Matrix
 
 This document provides an honest, auditable breakdown of what is fully implemented and runnable in the current build versus what is intentionally stubbed/planned for production field rollout.
 

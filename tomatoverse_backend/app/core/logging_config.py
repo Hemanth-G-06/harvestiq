@@ -35,6 +35,9 @@ def register_exception_handlers(app: FastAPI) -> None:
         try:
             response = await call_next(request)
             response.headers["X-Request-ID"] = req_id
+            # Prevent browser Back button from caching authenticated API / dashboard responses
+            response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+            response.headers["Pragma"] = "no-cache"
             return response
         except Exception as exc:
             logger.exception("[%s] Unhandled error on %s %s: %s", req_id, request.method, request.url.path, exc)

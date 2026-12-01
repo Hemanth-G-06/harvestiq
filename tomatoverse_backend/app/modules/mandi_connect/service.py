@@ -1,12 +1,19 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
-from app.core.config import load_platform_rules
+from app.core.config import load_platform_rules, settings
 from app.db.database import Database, get_db, new_id, utc_now_iso
 from app.modules.mandi_connect.providers import AgmarknetProvider, ManualProvider, SampleProvider
-from app.schemas.models import BuyerCreateRequest, ManualMarketPriceRequest, NetReturnCalcRequest, OfferCreateRequest
+from app.schemas.models import (
+    BuyerCreateRequest,
+    ManualMarketPriceRequest,
+    NetReturnCalcRequest,
+    OfferCreateRequest,
+    OfferRespondRequest,
+)
 
 
 def _quality_discount_pct(grade: str, risk_level: str) -> float:
@@ -182,13 +189,15 @@ def submit_offer(
     db.execute(
         """
         INSERT INTO offers (
-            offer_id, buyer_id, batch_id, grade, variety, price_per_kg_inr, quantity_kg,
-            valid_until, pickup_terms, delivery_cost_inr, status, source, is_sample, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)
+            offer_id, buyer_id, buyer_uid, farmer_uid, batch_id, grade, variety, price_per_kg_inr, quantity_kg,
+            valid_until, pickup_terms, delivery_cost_inr, note, status, source, is_sample, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?)
         """,
         (
             offer_id,
             payload.buyer_id,
+            buyer.get("uid"),
+            None,
             payload.batch_id,
             payload.grade.upper(),
             payload.variety,
@@ -197,8 +206,10 @@ def submit_offer(
             payload.valid_until,
             payload.pickup_terms,
             round(payload.delivery_cost_inr, 2),
+            payload.note,
             source,
             1 if is_sample else 0,
+            now,
             now,
         ),
     )
@@ -217,7 +228,7 @@ def list_offers(
                b.distance_km AS buyer_distance_km, b.accepted_grades_json, b.accepted_quantity_kg
         FROM offers o
         JOIN buyers b ON b.buyer_id = o.buyer_id
-        WHERE o.status = 'open'
+        WHERE o.status IN ('pending', 'open')
     """
     params: List[Any] = []
     if grade:
@@ -394,3 +405,450 @@ def calculate_net_return_comparison(
         "highest_price_warning": warning,
         "agmarknet": AgmarknetProvider().status(),
     }
+
+
+def _sync_expired_offers(db: Database) -> None:
+    today_iso = datetime.now(timezone.utc).date().isoformat()
+    db.execute(
+        "UPDATE offers SET status = 'expired', updated_at = ? WHERE status IN ('pending', 'open', 'countered') AND valid_until < ?",
+        (utc_now_iso(), today_iso),
+    )
+
+
+def _ensure_buyer_profile_for_user(user: Dict[str, Any], db: Database) -> Dict[str, Any]:
+    existing = db.query_one("SELECT * FROM buyers WHERE uid = ? ORDER BY created_at DESC LIMIT 1", (user["uid"],))
+    if existing:
+        existing["accepted_grades"] = json.loads(existing.get("accepted_grades_json", '["A","B","C"]'))
+        return existing
+    buyer_id = new_id("buyer")
+    now = utc_now_iso()
+    phone = user.get("mobile_number") or user.get("phone") or ""
+    db.execute(
+        """
+        INSERT INTO buyers (
+            buyer_id, uid, name, buyer_type, contact, whatsapp, location, district,
+            distance_km, accepted_grades_json, accepted_quantity_kg, min_quantity_kg,
+            notes, source, is_sample, created_at
+        ) VALUES (?, ?, ?, 'wholesaler', ?, ?, ?, ?, 15.0, '["A","B","C"]', 5000.0, 5.0, '', 'MANUAL', 0, ?)
+        """,
+        (
+            buyer_id,
+            user["uid"],
+            user.get("name") or "Buyer",
+            phone,
+            f"91{phone}" if len(phone) == 10 else phone,
+            f"{user.get('district', 'Mysuru')}, {user.get('state', 'Karnataka')}",
+            user.get("district") or "Mysuru",
+            now,
+        ),
+    )
+    row = db.query_one("SELECT * FROM buyers WHERE buyer_id = ?", (buyer_id,))
+    if row:
+        row["accepted_grades"] = ["A", "B", "C"]
+    return row or {}
+
+
+def list_published_batches_for_buyer(
+    buyer_user: Dict[str, Any],
+    district: Optional[str] = None,
+    state: Optional[str] = None,
+    min_qty: Optional[float] = None,
+    max_qty: Optional[float] = None,
+    grade: Optional[str] = None,
+    q: Optional[str] = None,
+    sort: str = "freshness",
+    db: Optional[Database] = None,
+) -> List[Dict[str, Any]]:
+    """
+    Returns strictly published, available batches with NO farmer sensor data or private internals.
+    Seller phone is exposed ONLY if EXPOSE_SELLER_CONTACT_BEFORE_ACCEPT is true or this buyer
+    already has an accepted offer for that batch.
+    """
+    db = db or get_db()
+    sql = """
+        SELECT b.batch_id, b.uid AS farmer_uid, b.batch_name, b.variety, b.harvest_date,
+               b.published_quantity_kg, b.remaining_weight_kg, b.asking_price_per_kg_inr,
+               b.location, b.state, b.ripeness_stage, b.grade, b.grade_source,
+               b.is_sample, b.published_at,
+               u.name AS seller_name, u.district AS seller_district, u.state AS seller_state,
+               u.mobile_number AS seller_mobile, u.phone AS seller_phone_legacy
+        FROM batches b
+        JOIN users u ON u.uid = b.uid
+        WHERE b.published = 1
+          AND b.published_quantity_kg > 0
+          AND b.remaining_weight_kg > 0
+          AND b.status IN ('active', 'partial')
+    """
+    params: List[Any] = []
+    if district:
+        sql += " AND (LOWER(u.district) LIKE ? OR LOWER(b.location) LIKE ?)"
+        like = f"%{district.lower()}%"
+        params.extend([like, like])
+    if state:
+        sql += " AND LOWER(COALESCE(b.state, u.state)) LIKE ?"
+        params.append(f"%{state.lower()}%")
+    if min_qty is not None:
+        sql += " AND b.published_quantity_kg >= ?"
+        params.append(min_qty)
+    if max_qty is not None:
+        sql += " AND b.published_quantity_kg <= ?"
+        params.append(max_qty)
+    if grade:
+        sql += " AND b.grade = ?"
+        params.append(grade.upper())
+    if q:
+        like_q = f"%{q.lower()}%"
+        sql += " AND (LOWER(b.batch_name) LIKE ? OR LOWER(b.variety) LIKE ? OR LOWER(u.district) LIKE ? OR LOWER(b.batch_id) LIKE ?)"
+        params.extend([like_q, like_q, like_q, like_q])
+
+    rows = db.query_all(sql, tuple(params))
+    accepted_batches = {
+        r["batch_id"]
+        for r in db.query_all(
+            "SELECT batch_id FROM offers WHERE buyer_uid = ? AND status = 'accepted' AND batch_id IS NOT NULL",
+            (buyer_user["uid"],),
+        )
+    }
+
+    buyer_district = (buyer_user.get("district") or "").strip().lower()
+    results: List[Dict[str, Any]] = []
+    for r in rows:
+        can_see_contact = settings.EXPOSE_SELLER_CONTACT_BEFORE_ACCEPT or (r["batch_id"] in accepted_batches)
+        seller_phone = r["seller_mobile"] or r["seller_phone_legacy"]
+        results.append({
+            "batch_id": r["batch_id"],
+            "batch_name": r["batch_name"],
+            "variety": r["variety"],
+            "harvest_date": r["harvest_date"],
+            "available_quantity_kg": round(min(float(r["published_quantity_kg"]), float(r["remaining_weight_kg"])), 2),
+            "asking_price_per_kg_inr": r["asking_price_per_kg_inr"],
+            "grade": r["grade"],
+            "grade_source": r["grade_source"],
+            "ripeness_stage": r["ripeness_stage"],
+            "seller_district": r["seller_district"],
+            "seller_state": r["seller_state"] or r["state"] or "Karnataka",
+            "seller_name": r["seller_name"] if can_see_contact else None,
+            "seller_phone": seller_phone if can_see_contact else None,
+            "contact_locked": not can_see_contact,
+            "source": "SAMPLE" if r["is_sample"] else "MANUAL",
+            "published_at": r["published_at"],
+            "district_match": bool(buyer_district and buyer_district == (r["seller_district"] or "").strip().lower()),
+        })
+
+    if sort == "price":
+        results.sort(key=lambda x: float(x.get("asking_price_per_kg_inr") or 999999.0))
+    elif sort == "nearest":
+        results.sort(key=lambda x: (0 if x["district_match"] else 1, -float(x["available_quantity_kg"])))
+    else:
+        results.sort(key=lambda x: x["harvest_date"], reverse=True)
+
+    return results
+
+
+def submit_buyer_offer_for_batch(
+    payload: OfferCreateRequest,
+    buyer_user: Dict[str, Any],
+    db: Optional[Database] = None,
+) -> Dict[str, Any]:
+    db = db or get_db()
+    if not payload.batch_id:
+        raise ValueError("batch_id is required to submit a purchase offer")
+
+    batch = db.query_one("SELECT * FROM batches WHERE batch_id = ?", (payload.batch_id,))
+    if not batch or not batch.get("published") or batch.get("status") not in ("active", "partial"):
+        raise KeyError("Published batch not available")
+
+    avail = min(float(batch.get("published_quantity_kg") or 0.0), float(batch.get("remaining_weight_kg") or 0.0))
+    if payload.quantity_kg > avail + 1e-6:
+        raise ValueError(f"Requested quantity ({payload.quantity_kg} kg) exceeds available published quantity ({avail} kg)")
+
+    buyer_prof = _ensure_buyer_profile_for_user(buyer_user, db)
+    offer_id = new_id("off")
+    now = utc_now_iso()
+
+    with db.transaction() as conn:
+        conn.execute(
+            """
+            INSERT INTO offers (
+                offer_id, buyer_id, buyer_uid, farmer_uid, batch_id, grade, variety,
+                price_per_kg_inr, quantity_kg, valid_until, pickup_terms, delivery_cost_inr,
+                note, status, source, is_sample, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 'MANUAL', ?, ?, ?)
+            """,
+            (
+                offer_id,
+                buyer_prof["buyer_id"],
+                buyer_user["uid"],
+                batch["uid"],
+                batch["batch_id"],
+                batch["grade"],
+                batch["variety"],
+                round(payload.price_per_kg_inr, 2),
+                round(payload.quantity_kg, 2),
+                payload.valid_until,
+                payload.pickup_terms,
+                round(payload.delivery_cost_inr, 2),
+                payload.note,
+                1 if batch.get("is_sample") else 0,
+                now,
+                now,
+            ),
+        )
+        conn.execute(
+            """
+            INSERT INTO notifications (notification_id, uid, type, title, message, reference_id, is_read, created_at)
+            VALUES (?, ?, 'new_offer', ?, ?, ?, 0, ?)
+            """,
+            (
+                new_id("ntf"),
+                batch["uid"],
+                f"New Buyer Offer on {batch['batch_name']}",
+                f"{buyer_user['name']} ({buyer_user.get('district', '')}) offered ₹{payload.price_per_kg_inr}/kg for {payload.quantity_kg} kg.",
+                offer_id,
+                now,
+            ),
+        )
+
+    return db.query_one("SELECT * FROM offers WHERE offer_id = ?", (offer_id,)) or {}
+
+
+def list_buyer_own_offers(buyer_user: Dict[str, Any], db: Optional[Database] = None) -> List[Dict[str, Any]]:
+    db = db or get_db()
+    _sync_expired_offers(db)
+    rows = db.query_all(
+        """
+        SELECT o.*, b.batch_name, b.variety AS batch_variety, b.grade AS batch_grade,
+               b.ripeness_stage, b.harvest_date, b.location AS batch_location,
+               u.name AS seller_name, u.district AS seller_district, u.state AS seller_state,
+               u.mobile_number AS seller_mobile, u.phone AS seller_phone_legacy
+        FROM offers o
+        LEFT JOIN batches b ON b.batch_id = o.batch_id
+        LEFT JOIN users u ON u.uid = COALESCE(o.farmer_uid, b.uid)
+        WHERE o.buyer_uid = ?
+        ORDER BY o.created_at DESC
+        """,
+        (buyer_user["uid"],),
+    )
+
+    out: List[Dict[str, Any]] = []
+    for r in rows:
+        is_accepted = r["status"] == "accepted"
+        can_see_contact = settings.EXPOSE_SELLER_CONTACT_BEFORE_ACCEPT or is_accepted
+        seller_phone = r["seller_mobile"] or r["seller_phone_legacy"]
+        delivery = None
+        if is_accepted and r.get("batch_id"):
+            delivery = db.query_one(
+                """
+                SELECT request_id, status, pickup_location, destination, required_datetime, updated_at
+                FROM transport_requests
+                WHERE batch_id = ? AND requirements LIKE ?
+                ORDER BY created_at DESC LIMIT 1
+                """,
+                (r["batch_id"], f"%{r['offer_id']}%"),
+            )
+            if not delivery:
+                delivery = db.query_one(
+                    "SELECT request_id, status, pickup_location, destination, required_datetime, updated_at FROM transport_requests WHERE batch_id = ? ORDER BY created_at DESC LIMIT 1",
+                    (r["batch_id"],),
+                )
+
+        out.append({
+            "offer_id": r["offer_id"],
+            "batch_id": r["batch_id"],
+            "batch_name": r["batch_name"],
+            "variety": r["batch_variety"] or r["variety"],
+            "grade": r["batch_grade"] or r["grade"],
+            "ripeness_stage": r["ripeness_stage"],
+            "harvest_date": r["harvest_date"],
+            "price_per_kg_inr": r["price_per_kg_inr"],
+            "quantity_kg": r["quantity_kg"],
+            "pickup_terms": r["pickup_terms"],
+            "valid_until": r["valid_until"],
+            "note": r["note"],
+            "status": r["status"],
+            "counter_price_per_kg_inr": r.get("counter_price_per_kg_inr"),
+            "counter_quantity_kg": r.get("counter_quantity_kg"),
+            "counter_note": r.get("counter_note"),
+            "seller_district": r["seller_district"],
+            "seller_state": r["seller_state"],
+            "seller_name": r["seller_name"] if can_see_contact else None,
+            "seller_phone": seller_phone if can_see_contact else None,
+            "contact_locked": not can_see_contact,
+            "delivery": delivery,
+            "created_at": r["created_at"],
+            "updated_at": r.get("updated_at"),
+        })
+    return out
+
+
+def cancel_buyer_offer(offer_id: str, buyer_uid: str, db: Optional[Database] = None) -> Dict[str, Any]:
+    db = db or get_db()
+    offer = db.query_one("SELECT * FROM offers WHERE offer_id = ?", (offer_id,))
+    if not offer:
+        raise KeyError("Offer not found")
+    if offer.get("buyer_uid") != buyer_uid:
+        raise PermissionError("Access denied")
+    if offer["status"] not in ("pending", "open", "countered"):
+        raise ValueError(f"Cannot cancel offer in status '{offer['status']}'")
+    db.execute("UPDATE offers SET status = 'cancelled', updated_at = ? WHERE offer_id = ?", (utc_now_iso(), offer_id))
+    return db.query_one("SELECT * FROM offers WHERE offer_id = ?", (offer_id,)) or {}
+
+
+def list_farmer_incoming_offers(farmer_uid: str, role: str = "farmer", db: Optional[Database] = None) -> List[Dict[str, Any]]:
+    db = db or get_db()
+    _sync_expired_offers(db)
+    sql = """
+        SELECT o.*, b.batch_name, b.remaining_weight_kg, b.published_quantity_kg,
+               bu.name AS buyer_name, bu.location AS buyer_location, bu.district AS buyer_district,
+               bu.contact AS buyer_contact
+        FROM offers o
+        JOIN buyers bu ON bu.buyer_id = o.buyer_id
+        LEFT JOIN batches b ON b.batch_id = o.batch_id
+        WHERE 1=1
+    """
+    params: List[Any] = []
+    if role != "admin":
+        sql += " AND (o.farmer_uid = ? OR b.uid = ?)"
+        params.extend([farmer_uid, farmer_uid])
+    sql += " ORDER BY o.created_at DESC"
+    return db.query_all(sql, tuple(params))
+
+
+def respond_to_offer(
+    offer_id: str,
+    payload: OfferRespondRequest,
+    farmer_user: Dict[str, Any],
+    db: Optional[Database] = None,
+) -> Dict[str, Any]:
+    db = db or get_db()
+    now = utc_now_iso()
+
+    with db.transaction() as conn:
+        offer_row = conn.execute("SELECT * FROM offers WHERE offer_id = ?", (offer_id,)).fetchone()
+        if not offer_row:
+            raise KeyError("Offer not found")
+        offer = dict(offer_row)
+        batch_row = conn.execute("SELECT * FROM batches WHERE batch_id = ?", (offer["batch_id"],)).fetchone() if offer.get("batch_id") else None
+        batch = dict(batch_row) if batch_row else None
+
+        owner_uid = offer.get("farmer_uid") or (batch["uid"] if batch else None)
+        if farmer_user["role"] != "admin" and owner_uid != farmer_user["uid"]:
+            raise PermissionError("Access denied to this offer")
+        if offer["status"] not in ("pending", "open", "countered"):
+            raise ValueError(f"Offer already finalized with status '{offer['status']}'")
+
+        buyer_uid = offer.get("buyer_uid")
+
+        if payload.action == "accept":
+            if batch:
+                rem = float(batch["remaining_weight_kg"])
+                if float(offer["quantity_kg"]) > rem + 1e-6:
+                    raise ValueError(f"Insufficient remaining batch weight ({rem} kg) to accept {offer['quantity_kg']} kg")
+                new_pub_qty = max(0.0, round(float(batch.get("published_quantity_kg") or rem) - float(offer["quantity_kg"]), 2))
+                new_pub = 1 if new_pub_qty > 0.01 else 0
+                conn.execute(
+                    "UPDATE batches SET published_quantity_kg = ?, published = ?, updated_at = ? WHERE batch_id = ?",
+                    (new_pub_qty, new_pub, now, batch["batch_id"]),
+                )
+                # Create linked SmartLogistics delivery request so farmer updates carry through to buyer
+                buyer_rec = conn.execute("SELECT name, district, location FROM buyers WHERE buyer_id = ?", (offer["buyer_id"],)).fetchone()
+                dest_name = buyer_rec["name"] if buyer_rec else "Buyer Pickup"
+                dest_dist = buyer_rec["district"] if buyer_rec else "Mysuru"
+                req_id = new_id("treq")
+                conn.execute(
+                    """
+                    INSERT INTO transport_requests (
+                        request_id, uid, batch_id, pickup_location, destination, destination_district,
+                        quantity_kg, required_datetime, window_hours, requirements, vehicle_id,
+                        estimated_distance_km, estimated_cost_inr, cost_breakdown_json, status,
+                        is_sample, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 4.0, ?, NULL, 12.0, ?, ?, 'Requested', ?, ?, ?)
+                    """,
+                    (
+                        req_id,
+                        batch["uid"],
+                        batch["batch_id"],
+                        batch["location"],
+                        dest_name,
+                        dest_dist,
+                        offer["quantity_kg"],
+                        now,
+                        f"Accepted Offer {offer_id} ({offer['pickup_terms']})",
+                        float(offer.get("delivery_cost_inr") or 0.0),
+                        json.dumps({"total_estimated_cost_inr": float(offer.get("delivery_cost_inr") or 0.0)}),
+                        1 if offer.get("is_sample") else 0,
+                        now,
+                        now,
+                    ),
+                )
+                conn.execute(
+                    """
+                    INSERT INTO deliveries (delivery_id, request_id, batch_id, uid, status_from, status_to, notes, updated_by, updated_at)
+                    VALUES (?, ?, ?, ?, NULL, 'Requested', ?, ?, ?)
+                    """,
+                    (new_id("del"), req_id, batch["batch_id"], batch["uid"], f"Reserved for offer {offer_id}", farmer_user["uid"], now),
+                )
+
+            conn.execute("UPDATE offers SET status = 'accepted', updated_at = ? WHERE offer_id = ?", (now, offer_id))
+            if buyer_uid:
+                conn.execute(
+                    """
+                    INSERT INTO notifications (notification_id, uid, type, title, message, reference_id, is_read, created_at)
+                    VALUES (?, ?, 'offer_accepted', 'Offer Accepted', ?, ?, 0, ?)
+                    """,
+                    (
+                        new_id("ntf"),
+                        buyer_uid,
+                        f"Your offer for {offer['quantity_kg']} kg @ ₹{offer['price_per_kg_inr']}/kg was accepted by {farmer_user['name']}.",
+                        offer_id,
+                        now,
+                    ),
+                )
+
+        elif payload.action == "reject":
+            conn.execute("UPDATE offers SET status = 'rejected', updated_at = ? WHERE offer_id = ?", (now, offer_id))
+            if buyer_uid:
+                conn.execute(
+                    """
+                    INSERT INTO notifications (notification_id, uid, type, title, message, reference_id, is_read, created_at)
+                    VALUES (?, ?, 'offer_rejected', 'Offer Rejected', ?, ?, 0, ?)
+                    """,
+                    (
+                        new_id("ntf"),
+                        buyer_uid,
+                        f"Your offer on batch {offer.get('batch_id')} was declined by the seller.",
+                        offer_id,
+                        now,
+                    ),
+                )
+
+        elif payload.action == "counter":
+            if payload.counter_price_per_kg_inr is None:
+                raise ValueError("counter_price_per_kg_inr is required for a counter-offer")
+            c_qty = payload.counter_quantity_kg or offer["quantity_kg"]
+            conn.execute(
+                """
+                UPDATE offers
+                SET status = 'countered', counter_price_per_kg_inr = ?, counter_quantity_kg = ?,
+                    counter_note = ?, updated_at = ?
+                WHERE offer_id = ?
+                """,
+                (round(payload.counter_price_per_kg_inr, 2), round(c_qty, 2), payload.counter_note, now, offer_id),
+            )
+            if buyer_uid:
+                conn.execute(
+                    """
+                    INSERT INTO notifications (notification_id, uid, type, title, message, reference_id, is_read, created_at)
+                    VALUES (?, ?, 'offer_countered', 'Counter Offer Received', ?, ?, 0, ?)
+                    """,
+                    (
+                        new_id("ntf"),
+                        buyer_uid,
+                        f"Seller countered with ₹{payload.counter_price_per_kg_inr}/kg for {c_qty} kg.",
+                        offer_id,
+                        now,
+                    ),
+                )
+
+    return db.query_one("SELECT * FROM offers WHERE offer_id = ?", (offer_id,)) or {}
+

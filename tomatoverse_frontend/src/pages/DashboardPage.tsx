@@ -55,7 +55,7 @@ export const DashboardPage: React.FC<{
   }, [bridgePacket?.timestamp]);
 
   if (loading && !summary) {
-    return <div className="p-10 text-center text-sm text-[#64748B]">Loading TOMATOVERSE Dashboard...</div>;
+    return <div className="p-10 text-center text-sm text-[#64748B]">Loading HARVESTIQ Dashboard...</div>;
   }
 
   if (error && !summary) {

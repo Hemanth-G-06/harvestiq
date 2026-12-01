@@ -1,20 +1,24 @@
-export type Language = 'en' | 'kn' | 'hi';
+export type Language = 'en' | 'kn' | 'hi' | 'te' | 'ta' | 'ml' | 'mr' | 'ur';
 
 export type SourceBadgeType = 'LIVE' | 'MANUAL' | 'SAMPLE' | 'ESTIMATE' | 'SIMULATED';
 
 export interface UserProfile {
   uid: string;
   phone?: string | null;
+  mobile_number?: string | null;
   email?: string | null;
   name: string;
   village: string;
   district: string;
+  state: string;
   language: Language;
+  preferred_language: Language;
   role: 'farmer' | 'buyer' | 'admin';
   default_market_id: string;
   moisture_sensor_type: 'unconfigured' | 'soil_preharvest' | 'crate_surface_humidity' | 'none';
   moisture_prompt_answered: boolean;
   onboarding_complete: boolean;
+  needs_mobile_setup?: boolean;
   transport_rate_override_inr_km?: number | null;
 }
 
@@ -30,6 +34,7 @@ export interface BatchRecord {
   sold_weight_kg: number;
   spoiled_weight_kg: number;
   location: string;
+  state?: string;
   ripeness_stage: string;
   grade: 'A' | 'B' | 'C';
   grade_source: SourceBadgeType | string;
@@ -38,12 +43,70 @@ export interface BatchRecord {
   cv_summary?: string | null;
   storage_type: string;
   status: 'active' | 'partial' | 'sold' | 'archived';
+  published?: number | boolean;
+  published_quantity_kg?: number;
+  asking_price_per_kg_inr?: number | null;
+  published_at?: string | null;
   notes?: string | null;
   is_sample: boolean;
   created_at: string;
   updated_at: string;
   qr?: { qr_id: string; payload_url: string; svg_data?: string } | null;
   latest_image?: any;
+}
+
+export interface BuyerBatchListing {
+  batch_id: string;
+  batch_name: string;
+  variety: string;
+  harvest_date: string;
+  available_quantity_kg: number;
+  asking_price_per_kg_inr?: number | null;
+  grade: 'A' | 'B' | 'C';
+  grade_source: string;
+  ripeness_stage: string;
+  seller_district: string;
+  seller_state: string;
+  seller_name?: string | null;
+  seller_phone?: string | null;
+  contact_locked: boolean;
+  source: SourceBadgeType | string;
+  published_at?: string | null;
+  district_match: boolean;
+}
+
+export interface BuyerOfferRecord {
+  offer_id: string;
+  batch_id?: string | null;
+  batch_name?: string | null;
+  variety: string;
+  grade: string;
+  ripeness_stage?: string | null;
+  harvest_date?: string | null;
+  price_per_kg_inr: number;
+  quantity_kg: number;
+  pickup_terms: string;
+  valid_until: string;
+  note?: string | null;
+  status: 'pending' | 'accepted' | 'rejected' | 'countered' | 'expired' | 'cancelled' | 'open';
+  counter_price_per_kg_inr?: number | null;
+  counter_quantity_kg?: number | null;
+  counter_note?: string | null;
+  seller_district?: string | null;
+  seller_state?: string | null;
+  seller_name?: string | null;
+  seller_phone?: string | null;
+  contact_locked: boolean;
+  delivery?: {
+    request_id: string;
+    status: 'Requested' | 'Confirmed' | 'In Transit' | 'Delivered';
+    pickup_location: string;
+    destination: string;
+    required_datetime: string;
+    updated_at: string;
+  } | null;
+  created_at: string;
+  updated_at?: string | null;
 }
 
 export interface FreshGuardAssessment {

@@ -30,18 +30,36 @@ def _resolve_path(env_key: str, default_path: Path) -> Path:
 
 
 class Settings:
-    APP_NAME: str = "TOMATOVERSE API"
-    APP_VERSION: str = "2.0.0"
+    APP_NAME: str = "HARVESTIQ API"
+    DISPLAY_BRAND: str = "HARVESTIQ"
+    APP_VERSION: str = "3.0.0"
+    APP_ENV: str = os.getenv("APP_ENV", os.getenv("NODE_ENV", "development")).lower()
     API_PORT: int = int(os.getenv("TOMATOVERSE_API_PORT", "8000"))
     PUBLIC_APP_URL: str = os.getenv("TOMATOVERSE_PUBLIC_URL", "http://localhost:3000").rstrip("/")
 
-    # Auth
+    # Auth & Sessions
     USE_FIREBASE: bool = os.getenv("USE_FIREBASE", "false").lower() == "true"
     FIREBASE_CREDENTIALS_PATH: str = os.getenv("FIREBASE_CREDENTIALS_PATH", "")
-    JWT_SECRET: str = os.getenv("TOMATOVERSE_JWT_SECRET", "tomatoverse-local-dev-secret-change-in-prod")
-    JWT_EXP_HOURS: int = int(os.getenv("TOMATOVERSE_JWT_EXP_HOURS", "72"))
+    JWT_SECRET: str = os.getenv("TOMATOVERSE_JWT_SECRET", "harvestiq-local-dev-secret-change-in-prod")
+    JWT_EXP_HOURS: int = int(os.getenv("SESSION_EXPIRY_HOURS", os.getenv("TOMATOVERSE_JWT_EXP_HOURS", "24")))
+    SESSION_COOKIE_NAME: str = "harvestiq_session"
+    COOKIE_SECURE: bool = os.getenv("COOKIE_SECURE", "false").lower() == "true"
 
-    # Storage & Database
+    # Privacy flag: show seller contact only after offer accepted
+    EXPOSE_SELLER_CONTACT_BEFORE_ACCEPT: bool = (
+        os.getenv("EXPOSE_SELLER_CONTACT_BEFORE_ACCEPT", "false").lower() == "true"
+    )
+
+    # SMS Provider
+    SMS_PROVIDER: str = os.getenv("SMS_PROVIDER", "dev").lower()
+    MSG91_AUTH_KEY: str = os.getenv("MSG91_AUTH_KEY", "")
+    MSG91_TEMPLATE_ID: str = os.getenv("MSG91_TEMPLATE_ID", "")
+    MSG91_SENDER_ID: str = os.getenv("MSG91_SENDER_ID", "HRVSTQ")
+    TWILIO_ACCOUNT_SID: str = os.getenv("TWILIO_ACCOUNT_SID", "")
+    TWILIO_AUTH_TOKEN: str = os.getenv("TWILIO_AUTH_TOKEN", "")
+    TWILIO_FROM_NUMBER: str = os.getenv("TWILIO_FROM_NUMBER", "")
+
+    # Storage & Database (internal identifiers kept stable)
     DATABASE_PATH: Path = _resolve_path("TOMATOVERSE_DATABASE_PATH", RUNTIME_DIR / "tomatoverse.db")
     LEGACY_JSON_PATH: Path = _resolve_path("TOMATOVERSE_LEGACY_JSON_PATH", RUNTIME_DIR / "db.json")
     UPLOAD_DIR: Path = UPLOAD_DIR
@@ -54,7 +72,7 @@ class Settings:
     AGMARKNET_API_KEY: str = os.getenv("AGMARKNET_API_KEY", "")
     AGMARKNET_API_URL: str = os.getenv("AGMARKNET_API_URL", "")
 
-    # Optional Voice Assistant LLM
+    # Optional Voice Assistant LLM (default off)
     ENABLE_LLM_ASSISTANT: bool = os.getenv("ENABLE_LLM_ASSISTANT", "false").lower() == "true"
     GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "")
 

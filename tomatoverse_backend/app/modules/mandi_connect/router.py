@@ -9,11 +9,17 @@ from app.db.database import get_db
 from app.modules.mandi_connect.service import (
     add_manual_price,
     calculate_net_return_comparison,
+    cancel_buyer_offer,
     get_price_history,
+    list_buyer_own_offers,
     list_buyers,
+    list_farmer_incoming_offers,
     list_mandis_and_prices,
     list_offers,
+    list_published_batches_for_buyer,
     register_buyer,
+    respond_to_offer,
+    submit_buyer_offer_for_batch,
     submit_offer,
 )
 from app.schemas.models import (
@@ -21,10 +27,13 @@ from app.schemas.models import (
     ManualMarketPriceRequest,
     NetReturnCalcRequest,
     OfferCreateRequest,
+    OfferRespondRequest,
 )
 
 router = APIRouter(prefix="/mandi-connect", tags=["MandiConnect"])
 
+
+# ---- Shared Authenticated Market Price Endpoints (no farmer-private data) ----
 
 @router.get("/markets")
 async def api_list_markets(
@@ -48,6 +57,8 @@ async def api_price_history(
     return {"success": True, "history": rows, "count": len(rows)}
 
 
+# ---- Farmer-Only MandiConnect Endpoints ----
+
 @router.post("/prices/manual")
 async def api_add_manual_price(
     payload: ManualMarketPriceRequest,
@@ -63,7 +74,7 @@ async def api_add_manual_price(
 @router.get("/buyers")
 async def api_list_buyers(
     location: Optional[str] = Query(default=None),
-    _: Dict[str, Any] = Depends(get_current_user),
+    _: Dict[str, Any] = Depends(require_roles("farmer", "admin")),
 ) -> Dict[str, Any]:
     return {"success": True, "buyers": list_buyers(location=location)}
 
@@ -71,7 +82,7 @@ async def api_list_buyers(
 @router.post("/buyers")
 async def api_register_buyer(
     payload: BuyerCreateRequest,
-    user: Dict[str, Any] = Depends(require_roles("buyer", "admin", "farmer")),
+    user: Dict[str, Any] = Depends(require_roles("farmer", "admin")),
 ) -> Dict[str, Any]:
     buyer = register_buyer(payload, uid=user["uid"])
     return {"success": True, "buyer": buyer}
@@ -81,7 +92,7 @@ async def api_register_buyer(
 async def api_list_offers(
     grade: Optional[str] = Query(default=None),
     location: Optional[str] = Query(default=None),
-    _: Dict[str, Any] = Depends(get_current_user),
+    _: Dict[str, Any] = Depends(require_roles("farmer", "admin")),
 ) -> Dict[str, Any]:
     return {"success": True, "offers": list_offers(grade=grade, location=location)}
 
@@ -89,19 +100,46 @@ async def api_list_offers(
 @router.post("/offers")
 async def api_submit_offer(
     payload: OfferCreateRequest,
-    _: Dict[str, Any] = Depends(require_roles("buyer", "admin")),
+    _: Dict[str, Any] = Depends(require_roles("farmer", "admin")),
 ) -> Dict[str, Any]:
     try:
+        if not payload.buyer_id:
+            raise HTTPException(status_code=400, detail="buyer_id is required")
         offer = submit_offer(payload)
         return {"success": True, "offer": offer}
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
+@router.get("/farmer/offers")
+async def api_farmer_incoming_offers(
+    user: Dict[str, Any] = Depends(require_roles("farmer", "admin")),
+) -> Dict[str, Any]:
+    rows = list_farmer_incoming_offers(farmer_uid=user["uid"], role=user["role"])
+    return {"success": True, "offers": rows, "count": len(rows)}
+
+
+@router.post("/offers/{offer_id}/respond")
+async def api_respond_to_offer(
+    offer_id: str,
+    payload: OfferRespondRequest,
+    user: Dict[str, Any] = Depends(require_roles("farmer", "admin")),
+) -> Dict[str, Any]:
+    try:
+        updated = respond_to_offer(offer_id, payload, farmer_user=user)
+        return {"success": True, "offer": updated}
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @router.post("/net-return")
 async def api_calc_net_return(
     payload: NetReturnCalcRequest,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: Dict[str, Any] = Depends(require_roles("farmer", "admin")),
 ) -> Dict[str, Any]:
     qty = payload.quantity_kg
     grade = payload.grade
@@ -129,3 +167,65 @@ async def api_calc_net_return(
         shared_trips_count=payload.shared_trips_count,
     )
     return {"success": True, **res}
+
+
+# ---- Buyer-Only MandiConnect Endpoints ----
+
+@router.get("/buyer/batches")
+async def api_buyer_browse_batches(
+    district: Optional[str] = Query(default=None),
+    state: Optional[str] = Query(default=None),
+    min_qty: Optional[float] = Query(default=None, ge=0.0),
+    max_qty: Optional[float] = Query(default=None, ge=0.0),
+    grade: Optional[str] = Query(default=None),
+    q: Optional[str] = Query(default=None),
+    sort: str = Query(default="freshness", pattern="^(nearest|price|freshness)$"),
+    user: Dict[str, Any] = Depends(require_roles("buyer")),
+) -> Dict[str, Any]:
+    batches = list_published_batches_for_buyer(
+        buyer_user=user,
+        district=district,
+        state=state,
+        min_qty=min_qty,
+        max_qty=max_qty,
+        grade=grade,
+        q=q,
+        sort=sort,
+    )
+    return {"success": True, "batches": batches, "count": len(batches)}
+
+
+@router.get("/buyer/offers")
+async def api_buyer_own_offers(user: Dict[str, Any] = Depends(require_roles("buyer"))) -> Dict[str, Any]:
+    offers = list_buyer_own_offers(buyer_user=user)
+    return {"success": True, "offers": offers, "count": len(offers)}
+
+
+@router.post("/buyer/offers")
+async def api_buyer_submit_offer(
+    payload: OfferCreateRequest,
+    user: Dict[str, Any] = Depends(require_roles("buyer")),
+) -> Dict[str, Any]:
+    try:
+        offer = submit_buyer_offer_for_batch(payload, buyer_user=user)
+        return {"success": True, "offer": offer}
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/buyer/offers/{offer_id}/cancel")
+async def api_buyer_cancel_offer(
+    offer_id: str,
+    user: Dict[str, Any] = Depends(require_roles("buyer")),
+) -> Dict[str, Any]:
+    try:
+        offer = cancel_buyer_offer(offer_id, buyer_uid=user["uid"])
+        return {"success": True, "offer": offer}
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc

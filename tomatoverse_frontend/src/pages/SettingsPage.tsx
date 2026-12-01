@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Settings as SettingsIcon, Shield, Cpu, Check, Radio, Trash2 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
+import { LANGUAGE_LABELS } from '../i18n';
 import { SourceBadge } from '../components/SourceBadge';
 import type { Language, UserProfile } from '../lib/types';
 
@@ -13,6 +14,16 @@ export const SettingsPage: React.FC<{
 }> = ({ user, language, onChangeLanguage, onUserUpdated, onRefresh }) => {
   const [moistureType, setMoistureType] = useState(user.moisture_sensor_type);
   const [transportRate, setTransportRate] = useState(String(user.transport_rate_override_inr_km || ''));
+  const [profName, setProfName] = useState(user.name || '');
+  const [profDistrict, setProfDistrict] = useState(user.district || '');
+  const [profState, setProfState] = useState(user.state || 'Karnataka');
+  const [curPw, setCurPw] = useState('');
+  const [newPw, setNewPw] = useState('');
+  const [confirmPw, setConfirmPw] = useState('');
+  const [newMobile, setNewMobile] = useState('');
+  const [mobileOtp, setMobileOtp] = useState('');
+  const [mobileOtpBanner, setMobileOtpBanner] = useState('');
+  const [mobileOtpSent, setMobileOtpSent] = useState(false);
   const [devices, setDevices] = useState<any[]>([]);
   const [testMode, setTestMode] = useState(false);
   const [rules, setRules] = useState<any>(null);
@@ -60,7 +71,11 @@ export const SettingsPage: React.FC<{
       const res = await apiFetch<{ user: UserProfile }>('/settings/profile', {
         method: 'PATCH',
         body: JSON.stringify({
+          name: profName.trim() || user.name,
+          district: profDistrict.trim() || user.district,
+          state: profState.trim() || user.state,
           language,
+          preferred_language: language,
           moisture_sensor_type: moistureType,
           moisture_prompt_answered: true,
           transport_rate_override_inr_km: transportRate ? parseFloat(transportRate) : null
@@ -119,6 +134,56 @@ export const SettingsPage: React.FC<{
     await loadSettingsData();
   };
 
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrMsg('');
+    try {
+      const res = await apiFetch<{ message: string }>('/settings/change-password', {
+        method: 'POST',
+        body: JSON.stringify({ current_password: curPw, new_password: newPw, confirm_password: confirmPw })
+      });
+      setCurPw('');
+      setNewPw('');
+      setConfirmPw('');
+      setSavedMsg(res.message || 'Password updated.');
+    } catch (e: any) {
+      setErrMsg(e.message || 'Password change failed');
+    }
+  };
+
+  const handleRequestMobileOtp = async () => {
+    setErrMsg('');
+    try {
+      const res = await apiFetch<{ banner?: string; dev_otp?: string; message?: string }>(
+        '/settings/change-mobile/request-otp',
+        { method: 'POST', body: JSON.stringify({ new_mobile_number: newMobile }) }
+      );
+      setMobileOtpSent(true);
+      setMobileOtpBanner(res.banner ? `${res.banner}${res.dev_otp ? ` (OTP: ${res.dev_otp})` : ''}` : '');
+      setSavedMsg(res.message || 'OTP requested.');
+    } catch (e: any) {
+      setErrMsg(e.message || 'OTP request failed');
+    }
+  };
+
+  const handleVerifyMobileOtp = async () => {
+    setErrMsg('');
+    try {
+      const res = await apiFetch<{ user: UserProfile }>('/settings/change-mobile/verify', {
+        method: 'POST',
+        body: JSON.stringify({ new_mobile_number: newMobile, otp: mobileOtp })
+      });
+      onUserUpdated(res.user);
+      setNewMobile('');
+      setMobileOtp('');
+      setMobileOtpSent(false);
+      setMobileOtpBanner('');
+      setSavedMsg('Mobile number updated!');
+    } catch (e: any) {
+      setErrMsg(e.message || 'OTP verification failed');
+    }
+  };
+
   const registerNewDevice = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newDevId.trim()) return;
@@ -149,15 +214,47 @@ export const SettingsPage: React.FC<{
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
           <div>
+            <label className="font-semibold text-[#14291D] block mb-1">Full Name</label>
+            <input
+              type="text"
+              value={profName}
+              onChange={(e) => setProfName(e.target.value)}
+              className="w-full p-3 rounded-xl border border-[#E5E7EB]"
+            />
+          </div>
+          <div>
+            <label className="font-semibold text-[#14291D] block mb-1">District</label>
+            <input
+              type="text"
+              value={profDistrict}
+              onChange={(e) => setProfDistrict(e.target.value)}
+              className="w-full p-3 rounded-xl border border-[#E5E7EB]"
+            />
+          </div>
+          <div>
+            <label className="font-semibold text-[#14291D] block mb-1">State</label>
+            <input
+              type="text"
+              value={profState}
+              onChange={(e) => setProfState(e.target.value)}
+              className="w-full p-3 rounded-xl border border-[#E5E7EB]"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+          <div>
             <label className="font-semibold text-[#14291D] block mb-1">App & Voice Language</label>
             <select
               value={language}
               onChange={(e) => onChangeLanguage(e.target.value as Language)}
               className="w-full p-3 rounded-xl border border-[#E5E7EB]"
             >
-              <option value="en">English (en-IN)</option>
-              <option value="kn">ಕನ್ನಡ (kn-IN)</option>
-              <option value="hi">हिन्दी (hi-IN)</option>
+              {(Object.keys(LANGUAGE_LABELS) as Language[]).map((code) => (
+                <option key={code} value={code}>
+                  {LANGUAGE_LABELS[code]} ({code})
+                </option>
+              ))}
             </select>
           </div>
 
@@ -193,6 +290,35 @@ export const SettingsPage: React.FC<{
         >
           Save Preferences
         </button>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t border-[#E5E7EB] text-xs">
+          <form onSubmit={handleChangePassword} className="space-y-2 p-4 rounded-xl bg-[#F4F9F5] border border-[#E5E7EB]">
+            <div className="font-bold text-sm text-[#14291D]">Change Password</div>
+            <input type="password" value={curPw} onChange={(e) => setCurPw(e.target.value)} placeholder="Current password" className="w-full p-2.5 rounded-lg border border-[#E5E7EB] bg-white" required />
+            <input type="password" value={newPw} onChange={(e) => setNewPw(e.target.value)} placeholder="New password (min 8 chars)" className="w-full p-2.5 rounded-lg border border-[#E5E7EB] bg-white" required />
+            <input type="password" value={confirmPw} onChange={(e) => setConfirmPw(e.target.value)} placeholder="Confirm new password" className="w-full p-2.5 rounded-lg border border-[#E5E7EB] bg-white" required />
+            <button type="submit" className="px-4 py-2 rounded-lg bg-[#14291D] text-white font-semibold">Update Password</button>
+          </form>
+
+          <div className="space-y-2 p-4 rounded-xl bg-[#F4F9F5] border border-[#E5E7EB]">
+            <div className="font-bold text-sm text-[#14291D]">
+              Change Mobile Number ({user.mobile_number || user.phone || 'Not set'})
+            </div>
+            {mobileOtpBanner && (
+              <div className="p-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-900">{mobileOtpBanner}</div>
+            )}
+            <div className="flex gap-2">
+              <input type="tel" value={newMobile} onChange={(e) => setNewMobile(e.target.value)} placeholder="New 10-digit mobile" className="flex-1 p-2.5 rounded-lg border border-[#E5E7EB] bg-white" />
+              <button type="button" onClick={() => void handleRequestMobileOtp()} className="px-3 py-2 rounded-lg bg-[#14291D] text-white font-semibold">Send OTP</button>
+            </div>
+            {mobileOtpSent && (
+              <div className="flex gap-2">
+                <input type="text" maxLength={6} value={mobileOtp} onChange={(e) => setMobileOtp(e.target.value)} placeholder="6-digit OTP" className="flex-1 p-2.5 rounded-lg border border-[#E5E7EB] bg-white font-mono" />
+                <button type="button" onClick={() => void handleVerifyMobileOtp()} className="px-3 py-2 rounded-lg bg-[#1B9A46] text-white font-semibold">Verify OTP</button>
+              </div>
+            )}
+          </div>
+        </div>
       </div>
 
       {/* ESP32 Devices */}

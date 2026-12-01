@@ -4,8 +4,9 @@ from typing import Any, Dict
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from app.core.auth import get_current_user, require_roles
+from app.core.auth import require_roles
 from app.db.database import get_db, utc_now_iso
+from app.modules.fresh_guard.risk_engine import get_user_thresholds
 from app.modules.fresh_guard.service import (
     get_batch_freshguard_detail,
     get_freshguard_overview,
@@ -14,7 +15,6 @@ from app.modules.fresh_guard.service import (
     submit_manual_freshguard_reading,
     update_user_thresholds,
 )
-from app.modules.fresh_guard.risk_engine import get_user_thresholds
 from app.schemas.models import (
     AlertThresholdUpdate,
     DeviceBatchLinkRequest,
@@ -27,7 +27,7 @@ router = APIRouter(prefix="/fresh-guard", tags=["FreshGuard"])
 
 
 @router.get("/overview")
-async def api_freshguard_overview(user: Dict[str, Any] = Depends(get_current_user)) -> Dict[str, Any]:
+async def api_freshguard_overview(user: Dict[str, Any] = Depends(require_roles("farmer", "admin"))) -> Dict[str, Any]:
     data = get_freshguard_overview(user)
     return {
         "success": True,
@@ -45,7 +45,7 @@ async def api_freshguard_overview(user: Dict[str, Any] = Depends(get_current_use
 async def api_freshguard_batch(
     batch_id: str,
     range: str = Query(default="24h", pattern="^(1h|6h|24h|7d|all)$"),
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: Dict[str, Any] = Depends(require_roles("farmer", "admin")),
 ) -> Dict[str, Any]:
     try:
         detail = get_batch_freshguard_detail(batch_id, user=user, time_range=range)
@@ -94,7 +94,7 @@ async def api_manual_reading(
 
 
 @router.get("/thresholds")
-async def api_get_thresholds(user: Dict[str, Any] = Depends(get_current_user)) -> Dict[str, Any]:
+async def api_get_thresholds(user: Dict[str, Any] = Depends(require_roles("farmer", "admin"))) -> Dict[str, Any]:
     return {"success": True, "thresholds": get_user_thresholds(user["uid"])}
 
 
@@ -110,7 +110,7 @@ async def api_update_thresholds(
 @router.post("/alerts/{alert_id}/ack")
 async def api_ack_alert(
     alert_id: str,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: Dict[str, Any] = Depends(require_roles("farmer", "admin")),
 ) -> Dict[str, Any]:
     db = get_db()
     al = db.query_one("SELECT * FROM alerts WHERE alert_id = ?", (alert_id,))

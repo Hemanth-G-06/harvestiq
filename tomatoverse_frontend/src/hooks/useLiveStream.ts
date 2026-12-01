@@ -18,7 +18,7 @@ export interface LiveBridgePacket {
  *  2) Preserved existing Agriverse360/RootPulse sensor bridge (:5001 ws:// & HTTP)
  *     WITHOUT modifying any existing sensor code!
  */
-export function useLiveStream(onBackendUpdate: () => void) {
+export function useLiveStream(onBackendUpdate: () => void, enabled = true) {
   const [sseConnected, setSseConnected] = useState(false);
   const [existingBridgePacket, setExistingBridgePacket] = useState<LiveBridgePacket | null>(null);
   const [offlineMode, setOfflineMode] = useState(!navigator.onLine);
@@ -37,6 +37,7 @@ export function useLiveStream(onBackendUpdate: () => void) {
   }, []);
 
   useEffect(() => {
+    if (!enabled) return;
     const token = getStoredToken();
     if (!token) return;
 
@@ -52,10 +53,11 @@ export function useLiveStream(onBackendUpdate: () => void) {
       es.close();
       setSseConnected(false);
     };
-  }, []);
+  }, [enabled]);
 
   // Passive read-only listener to preserved :5001 Node WebSocket + HTTP latest
   useEffect(() => {
+    if (!enabled) return;
     let active = true;
     let ws: WebSocket | null = null;
 
@@ -110,7 +112,7 @@ export function useLiveStream(onBackendUpdate: () => void) {
       clearInterval(timer);
       if (ws) ws.close();
     };
-  }, []);
+  }, [enabled]);
 
   return { sseConnected, existingBridgePacket, offlineMode };
 }

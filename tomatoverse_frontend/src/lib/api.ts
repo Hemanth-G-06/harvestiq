@@ -1,8 +1,15 @@
 const API_BASE = (import.meta as any).env?.VITE_API_URL || 'http://localhost:8000';
 const NODE_SENSOR_BASE = (import.meta as any).env?.VITE_EXISTING_SENSOR_URL || 'http://localhost:5001';
 
-const TOKEN_KEY = 'tomatoverse_token';
-const CACHE_PREFIX = 'tomatoverse_cache_';
+const TOKEN_KEY = 'harvestiq_token';
+const LANG_KEY = 'harvestiq_lang';
+const CACHE_PREFIX = 'harvestiq_cache_';
+
+let unauthorizedHandler: (() => void) | null = null;
+
+export function setUnauthorizedHandler(fn: (() => void) | null) {
+  unauthorizedHandler = fn;
+}
 
 export function getStoredToken(): string | null {
   return localStorage.getItem(TOKEN_KEY);
@@ -11,6 +18,25 @@ export function getStoredToken(): string | null {
 export function setStoredToken(token: string | null) {
   if (token) localStorage.setItem(TOKEN_KEY, token);
   else localStorage.removeItem(TOKEN_KEY);
+}
+
+export function getStoredLanguage(): string {
+  return localStorage.getItem(LANG_KEY) || 'en';
+}
+
+export function setStoredLanguage(lang: string) {
+  localStorage.setItem(LANG_KEY, lang);
+}
+
+export function clearAllClientSessionData() {
+  localStorage.removeItem(TOKEN_KEY);
+  const keysToRemove: string[] = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k && k.startsWith(CACHE_PREFIX)) keysToRemove.push(k);
+  }
+  keysToRemove.forEach((k) => localStorage.removeItem(k));
+  sessionStorage.clear();
 }
 
 export function getCachedData<T>(key: string): T | null {
@@ -43,7 +69,16 @@ export async function apiFetch<T = any>(
   if (token) headers['Authorization'] = `Bearer ${token}`;
 
   try {
-    const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+    const res = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      headers,
+      credentials: 'include',
+      cache: 'no-store'
+    });
+    if (res.status === 401 && !path.startsWith('/auth/')) {
+      clearAllClientSessionData();
+      unauthorizedHandler?.();
+    }
     if (!res.ok) {
       const errBody = await res.json().catch(() => ({}));
       const msg =

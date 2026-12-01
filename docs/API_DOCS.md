@@ -1,13 +1,14 @@
-# TOMATOVERSE REST & SSE API Reference
+# HARVESTIQ REST & SSE API Reference
 
 Base URL: `http://localhost:8000` (OpenAPI interactive docs available at `/docs`).
 
-## Auth & Onboarding
-- `POST /auth/demo-farmer` — One-tap Demo Farmer login + seeds 4 Mysuru crates (`SAMPLE` tagged).
-- `POST /auth/demo-admin` — Admin agronomist login.
-- `POST /auth/phone/request-otp` / `POST /auth/phone/verify-otp` — Phone + OTP authentication (Local emulator OTP: `123456`).
-- `POST /auth/email` — Email/password login or signup.
-- `GET /me` · `PATCH /me/onboarding` — Read/update farmer profile, language, default market, and moisture sensor type.
+## Auth, Roles & Profile Security
+- `GET /auth/states` — Official Indian States & Union Territories dropdown list.
+- `POST /auth/register` — 10-digit mobile + bcrypt password registration with explicit `role` (`farmer` | `buyer`).
+- `POST /auth/login` — Mobile + password + role check (`httpOnly` cookie + Bearer token), rate-limited with 5-attempt lockout.
+- `POST /auth/logout` — Revokes server-side session & clears cookie.
+- `POST /auth/forgot-password/request|verify|reset` — Single-use hashed 6-digit OTP reset flow (`SmsProvider` + Dev Mode banner).
+- `GET /me` · `PATCH /settings/profile` · `POST /settings/change-password` · `POST /settings/change-mobile/request-otp|verify`
 
 ## Sensor Ingestion & Preserved Bridge
 - `POST /ingest/reading` (`X-Device-Token` header) — ESP32 telemetry ingestion with calibration offsets, plausibility bounds, and threshold alerts.

@@ -555,6 +555,7 @@ class Database:
 
             self._apply_migration("001_seed_core_users_and_mandis", self._migration_001_seed_core)
             self._apply_migration("002_import_legacy_json_users_and_sensors", self._migration_002_import_legacy)
+            self._apply_migration("003_harvestiq_auth_publish_offers", self._migration_003_harvestiq)
             self._initialized = True
 
     def _apply_migration(self, version: str, fn: Any) -> None:
@@ -768,6 +769,165 @@ class Database:
                     json.dumps(r.get("validation_flags") or []),
                     r.get("recorded_at") or utc_now_iso(),
                 ),
+            )
+
+    @staticmethod
+    def _ensure_column(conn: sqlite3.Connection, table: str, column: str, definition: str) -> None:
+        cols = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+        if column not in cols:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+
+    @staticmethod
+    def _normalize_mobile(raw: Optional[str]) -> Optional[str]:
+        if not raw:
+            return None
+        digits = "".join(ch for ch in str(raw) if ch.isdigit())
+        if len(digits) == 12 and digits.startswith("91"):
+            digits = digits[2:]
+        elif len(digits) == 11 and digits.startswith("0"):
+            digits = digits[1:]
+        if len(digits) == 10 and digits.isdigit():
+            return digits
+        return None
+
+    def _migration_003_harvestiq(self, conn: sqlite3.Connection) -> None:
+        # 1. Extend users table safely without deleting existing users
+        self._ensure_column(conn, "users", "mobile_number", "TEXT")
+        self._ensure_column(conn, "users", "state", "TEXT NOT NULL DEFAULT 'Karnataka'")
+        self._ensure_column(conn, "users", "preferred_language", "TEXT NOT NULL DEFAULT 'en'")
+        self._ensure_column(conn, "users", "failed_login_count", "INTEGER NOT NULL DEFAULT 0")
+        self._ensure_column(conn, "users", "locked_until", "TEXT")
+        self._ensure_column(conn, "users", "needs_mobile_setup", "INTEGER NOT NULL DEFAULT 0")
+
+        # Normalize existing phones into 10-digit unique mobile_number; mark accounts missing valid mobile/bcrypt
+        existing_users = conn.execute("SELECT uid, phone, password_hash, language FROM users").fetchall()
+        seen_mobiles = set()
+        for u in existing_users:
+            norm = self._normalize_mobile(u["phone"])
+            if norm and norm not in seen_mobiles:
+                seen_mobiles.add(norm)
+                needs_setup = 0 if u["password_hash"] else 1
+                conn.execute(
+                    "UPDATE users SET mobile_number = ?, preferred_language = COALESCE(?, 'en'), needs_mobile_setup = ? WHERE uid = ?",
+                    (norm, u["language"], needs_setup, u["uid"]),
+                )
+            else:
+                conn.execute(
+                    "UPDATE users SET preferred_language = COALESCE(?, 'en'), needs_mobile_setup = 1 WHERE uid = ?",
+                    (u["language"], u["uid"]),
+                )
+
+        conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_mobile_unique ON users(mobile_number) WHERE mobile_number IS NOT NULL"
+        )
+
+        # 2. Sessions, password_reset_otps, login_rate_limits, notifications
+        conn.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS sessions (
+                session_id TEXT PRIMARY KEY,
+                uid TEXT NOT NULL,
+                token_hash TEXT NOT NULL UNIQUE,
+                role TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                revoked INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (uid) REFERENCES users(uid) ON DELETE CASCADE
+            );
+            CREATE INDEX IF NOT EXISTS idx_sessions_uid_revoked ON sessions(uid, revoked);
+
+            CREATE TABLE IF NOT EXISTS password_reset_otps (
+                otp_id TEXT PRIMARY KEY,
+                mobile_number TEXT NOT NULL,
+                otp_hash TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                attempts INTEGER NOT NULL DEFAULT 0,
+                max_attempts INTEGER NOT NULL DEFAULT 5,
+                used INTEGER NOT NULL DEFAULT 0,
+                last_sent_at TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_otp_mobile ON password_reset_otps(mobile_number, created_at);
+
+            CREATE TABLE IF NOT EXISTS login_rate_limits (
+                rate_key TEXT PRIMARY KEY,
+                attempts INTEGER NOT NULL DEFAULT 0,
+                window_start TEXT NOT NULL,
+                locked_until TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS notifications (
+                notification_id TEXT PRIMARY KEY,
+                uid TEXT NOT NULL,
+                type TEXT NOT NULL,
+                title TEXT NOT NULL,
+                message TEXT NOT NULL,
+                reference_id TEXT,
+                is_read INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY (uid) REFERENCES users(uid) ON DELETE CASCADE
+            );
+            CREATE INDEX IF NOT EXISTS idx_notifications_uid_read ON notifications(uid, is_read, created_at);
+            """
+        )
+
+        # 3. Extend batches for Farmer Publish-for-Buyers
+        self._ensure_column(conn, "batches", "published", "INTEGER NOT NULL DEFAULT 0")
+        self._ensure_column(conn, "batches", "published_quantity_kg", "REAL NOT NULL DEFAULT 0.0")
+        self._ensure_column(conn, "batches", "asking_price_per_kg_inr", "REAL")
+        self._ensure_column(conn, "batches", "published_at", "TEXT")
+        self._ensure_column(conn, "batches", "state", "TEXT NOT NULL DEFAULT 'Karnataka'")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_batches_published ON batches(published, remaining_weight_kg)")
+
+        # 4. Upgrade offers table to support pending/accepted/rejected/countered/expired/cancelled & counter details
+        cols = {row["name"] for row in conn.execute("PRAGMA table_info(offers)").fetchall()}
+        if "counter_price_per_kg_inr" not in cols:
+            conn.executescript(
+                """
+                PRAGMA foreign_keys = OFF;
+                CREATE TABLE offers_new (
+                    offer_id TEXT PRIMARY KEY,
+                    buyer_id TEXT NOT NULL,
+                    buyer_uid TEXT,
+                    farmer_uid TEXT,
+                    batch_id TEXT,
+                    grade TEXT NOT NULL DEFAULT 'B',
+                    variety TEXT NOT NULL DEFAULT 'all',
+                    price_per_kg_inr REAL NOT NULL CHECK (price_per_kg_inr > 0),
+                    quantity_kg REAL NOT NULL CHECK (quantity_kg > 0),
+                    valid_until TEXT NOT NULL,
+                    pickup_terms TEXT NOT NULL DEFAULT 'farm_pickup',
+                    delivery_cost_inr REAL NOT NULL DEFAULT 0.0,
+                    note TEXT,
+                    counter_price_per_kg_inr REAL,
+                    counter_quantity_kg REAL,
+                    counter_note TEXT,
+                    status TEXT NOT NULL DEFAULT 'pending' CHECK (
+                        status IN ('pending', 'open', 'accepted', 'rejected', 'countered', 'expired', 'cancelled')
+                    ),
+                    source TEXT NOT NULL DEFAULT 'MANUAL',
+                    is_sample INTEGER NOT NULL DEFAULT 0,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT,
+                    FOREIGN KEY (buyer_id) REFERENCES buyers(buyer_id) ON DELETE CASCADE,
+                    FOREIGN KEY (batch_id) REFERENCES batches(batch_id) ON DELETE SET NULL
+                );
+                INSERT INTO offers_new (
+                    offer_id, buyer_id, batch_id, grade, variety, price_per_kg_inr, quantity_kg,
+                    valid_until, pickup_terms, delivery_cost_inr, status, source, is_sample, created_at
+                )
+                SELECT
+                    offer_id, buyer_id, batch_id, grade, variety, price_per_kg_inr, quantity_kg,
+                    valid_until, pickup_terms, delivery_cost_inr,
+                    CASE WHEN status = 'open' THEN 'pending' ELSE status END,
+                    source, is_sample, created_at
+                FROM offers;
+                DROP TABLE offers;
+                ALTER TABLE offers_new RENAME TO offers;
+                CREATE INDEX IF NOT EXISTS idx_offers_status ON offers(status, grade);
+                CREATE INDEX IF NOT EXISTS idx_offers_batch ON offers(batch_id, status);
+                PRAGMA foreign_keys = ON;
+                """
             )
 
     def reset_for_tests(self) -> None:

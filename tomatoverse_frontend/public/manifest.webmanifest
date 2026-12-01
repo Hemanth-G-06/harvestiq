@@ -1,11 +1,11 @@
 {
-  "name": "TOMATOVERSE",
-  "short_name": "TOMATOVERSE",
-  "description": "Every Crate Counts. Every Harvest Earns. Smart Tomato Post-Harvest Intelligence for Farmers.",
+  "name": "HARVESTIQ",
+  "short_name": "HARVESTIQ",
+  "description": "HARVESTIQ — Smart Tomato Post-Harvest Intelligence Platform for Farmers and Buyers.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#fff5f3",
-  "theme_color": "#c92d1d",
+  "background_color": "#F4F9F5",
+  "theme_color": "#1B9A46",
   "orientation": "portrait-primary",
   "icons": [
     {

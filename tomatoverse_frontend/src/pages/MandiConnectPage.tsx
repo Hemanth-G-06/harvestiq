@@ -11,6 +11,10 @@ export const MandiConnectPage: React.FC<{ user: UserProfile }> = ({ user }) => {
   const [priceHistory, setPriceHistory] = useState<any[]>([]);
   const [buyers, setBuyers] = useState<any[]>([]);
   const [offers, setOffers] = useState<any[]>([]);
+  const [farmerOffers, setFarmerOffers] = useState<any[]>([]);
+  const [publishPriceMap, setPublishPriceMap] = useState<Record<string, string>>({});
+  const [publishQtyMap, setPublishQtyMap] = useState<Record<string, string>>({});
+  const [counterDraft, setCounterDraft] = useState<{ offerId: string; price: string; qty: string; note: string } | null>(null);
   const [batches, setBatches] = useState<BatchRecord[]>([]);
   const [calcResult, setCalcResult] = useState<any>(null);
   const [selectedWaterfall, setSelectedWaterfall] = useState<any>(null);
@@ -58,17 +62,19 @@ export const MandiConnectPage: React.FC<{ user: UserProfile }> = ({ user }) => {
       if (marketFilter) qs.set('market_id', marketFilter);
       if (gradeFilter) qs.set('grade', gradeFilter);
 
-      const [mRes, hRes, bRes, oRes, batRes] = await Promise.all([
+      const [mRes, hRes, bRes, oRes, batRes, foRes] = await Promise.all([
         apiFetch(`/mandi-connect/markets?${qs.toString()}`),
         apiFetch(`/mandi-connect/prices/history${marketFilter ? `?market_id=${marketFilter}` : ''}`),
         apiFetch(`/mandi-connect/buyers${locationFilter ? `?location=${encodeURIComponent(locationFilter)}` : ''}`),
         apiFetch(`/mandi-connect/offers`),
-        apiFetch(`/harvest-vision/batches`)
+        apiFetch(`/harvest-vision/batches`),
+        apiFetch(`/mandi-connect/farmer/offers`).catch(() => ({ offers: [] }))
       ]);
       setMarketsData(mRes);
       setPriceHistory(hRes.history || []);
       setBuyers(bRes.buyers || []);
       setOffers(oRes.offers || []);
+      setFarmerOffers(foRes.offers || []);
       setBatches(batRes.batches || []);
       if (!oBuyerId && bRes.buyers?.length > 0) setOBuyerId(bRes.buyers[0].buyer_id);
     } catch (e: any) {
@@ -169,6 +175,58 @@ export const MandiConnectPage: React.FC<{ user: UserProfile }> = ({ user }) => {
       await loadAll();
     } catch (e: any) {
       setErr(e.message);
+    }
+  };
+
+  const togglePublishBatch = async (b: BatchRecord, publish: boolean) => {
+    setErr('');
+    try {
+      const askPrice = publishPriceMap[b.batch_id]
+        ? parseFloat(publishPriceMap[b.batch_id])
+        : b.asking_price_per_kg_inr ?? undefined;
+      const pubQty = publishQtyMap[b.batch_id]
+        ? parseFloat(publishQtyMap[b.batch_id])
+        : b.published_quantity_kg || b.remaining_weight_kg;
+      await apiFetch(`/harvest-vision/batches/${b.batch_id}/publish`, {
+        method: 'POST',
+        body: JSON.stringify({
+          published: publish,
+          published_quantity_kg: pubQty,
+          asking_price_per_kg_inr: askPrice
+        })
+      });
+      setMsg(publish ? `Batch "${b.batch_name}" published for buyers.` : `Batch "${b.batch_name}" unpublished.`);
+      await loadAll();
+    } catch (e: any) {
+      setErr(e.message || 'Could not update batch visibility');
+    }
+  };
+
+  const respondToBuyerOffer = async (
+    offerId: string,
+    action: 'accept' | 'reject' | 'counter',
+    counter?: { price: number; qty: number; note?: string }
+  ) => {
+    setErr('');
+    try {
+      await apiFetch(`/mandi-connect/offers/${offerId}/respond`, {
+        method: 'POST',
+        body: JSON.stringify({
+          action,
+          ...(action === 'counter' && counter
+            ? {
+                counter_price_per_kg_inr: counter.price,
+                counter_quantity_kg: counter.qty,
+                counter_note: counter.note || undefined
+              }
+            : {})
+        })
+      });
+      setMsg(`Offer ${action}ed successfully.`);
+      setCounterDraft(null);
+      await loadAll();
+    } catch (e: any) {
+      setErr(e.message || `Could not ${action} offer`);
     }
   };
 
@@ -420,6 +478,198 @@ export const MandiConnectPage: React.FC<{ user: UserProfile }> = ({ user }) => {
             </table>
           </div>
         )}
+      </div>
+
+      {/* Farmer: Publish Batches for Buyers & Incoming Offers */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="bg-white rounded-2xl border border-[#E5E7EB] p-5 shadow-sm space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="font-bold text-base text-[#14291D]">Publish Batches for Buyers</h3>
+            <span className="text-[11px] font-semibold text-[#64748B]">Buyer Marketplace</span>
+          </div>
+          {batches.filter((b) => b.status === 'active' || b.status === 'partial').length === 0 ? (
+            <div className="text-xs text-[#64748B] p-4 rounded-xl border border-dashed border-[#E5E7EB]">
+              No active/partial batches available to publish.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {batches
+                .filter((b) => b.status === 'active' || b.status === 'partial')
+                .map((b) => {
+                  const isPub = Boolean(b.published);
+                  return (
+                    <div key={b.batch_id} className="p-3.5 rounded-xl border border-[#E5E7EB] bg-[#F4F9F5]/60 space-y-2 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <div className="font-bold text-[#14291D]">{b.batch_name} ({b.grade})</div>
+                          <div className="text-[#64748B]">Available: {b.remaining_weight_kg} kg · {b.variety}</div>
+                        </div>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${isPub ? 'bg-emerald-100 text-emerald-800' : 'bg-stone-200 text-stone-700'}`}>
+                          {isPub ? 'Published' : 'Private'}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <input
+                          type="number"
+                          step="0.5"
+                          placeholder={`Ask ₹/kg (${b.asking_price_per_kg_inr ?? 'optional'})`}
+                          value={publishPriceMap[b.batch_id] ?? (b.asking_price_per_kg_inr ? String(b.asking_price_per_kg_inr) : '')}
+                          onChange={(e) => setPublishPriceMap((p) => ({ ...p, [b.batch_id]: e.target.value }))}
+                          className="p-2 rounded-lg border border-[#E5E7EB] bg-white"
+                        />
+                        <input
+                          type="number"
+                          step="1"
+                          placeholder={`Qty kg (${b.remaining_weight_kg})`}
+                          value={publishQtyMap[b.batch_id] ?? (b.published_quantity_kg ? String(b.published_quantity_kg) : String(b.remaining_weight_kg))}
+                          onChange={(e) => setPublishQtyMap((p) => ({ ...p, [b.batch_id]: e.target.value }))}
+                          className="p-2 rounded-lg border border-[#E5E7EB] bg-white"
+                        />
+                      </div>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void togglePublishBatch(b, true)}
+                          className="flex-1 py-2 rounded-lg bg-[#1B9A46] hover:bg-[#158038] text-white font-semibold"
+                        >
+                          {isPub ? 'Update Listing' : 'Publish for Buyers'}
+                        </button>
+                        {isPub && (
+                          <button
+                            type="button"
+                            onClick={() => void togglePublishBatch(b, false)}
+                            className="px-3 py-2 rounded-lg border border-stone-300 text-stone-700 font-semibold hover:bg-stone-100"
+                          >
+                            Unpublish
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+            </div>
+          )}
+        </div>
+
+        <div className="bg-white rounded-2xl border border-[#E5E7EB] p-5 shadow-sm space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="font-bold text-base text-[#14291D]">Incoming Buyer Offers</h3>
+            <span className="text-[11px] font-semibold text-[#1B9A46]">{farmerOffers.length} total</span>
+          </div>
+          {farmerOffers.length === 0 ? (
+            <div className="text-xs text-[#64748B] p-4 rounded-xl border border-dashed border-[#E5E7EB]">
+              No incoming buyer offers yet. Publish a batch to start receiving offers.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {farmerOffers.map((fo) => (
+                <div key={fo.offer_id} className="p-3.5 rounded-xl border border-[#E5E7EB] space-y-2 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <div className="font-bold text-[#14291D]">
+                        {fo.buyer_name} ({fo.buyer_district || fo.buyer_location})
+                      </div>
+                      <div className="text-[#64748B]">
+                        {fo.batch_name || fo.variety} · ₹{fo.price_per_kg_inr}/kg × {fo.quantity_kg} kg
+                      </div>
+                    </div>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      fo.status === 'accepted' ? 'bg-emerald-100 text-emerald-800'
+                        : fo.status === 'rejected' || fo.status === 'cancelled' ? 'bg-red-100 text-red-700'
+                        : 'bg-amber-100 text-amber-800'
+                    }`}>
+                      {fo.status}
+                    </span>
+                  </div>
+                  {(fo.status === 'pending' || fo.status === 'open') && (
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => void respondToBuyerOffer(fo.offer_id, 'accept')}
+                        className="px-3 py-1.5 rounded-lg bg-[#1B9A46] text-white font-semibold"
+                      >
+                        Accept Offer
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void respondToBuyerOffer(fo.offer_id, 'reject')}
+                        className="px-3 py-1.5 rounded-lg bg-red-600 text-white font-semibold"
+                      >
+                        Reject
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCounterDraft({
+                            offerId: fo.offer_id,
+                            price: String(fo.price_per_kg_inr),
+                            qty: String(fo.quantity_kg),
+                            note: ''
+                          })
+                        }
+                        className="px-3 py-1.5 rounded-lg border border-[#14291D] text-[#14291D] font-semibold"
+                      >
+                        Counter
+                      </button>
+                    </div>
+                  )}
+                  {counterDraft && counterDraft.offerId === fo.offer_id && (
+                    <div className="p-2.5 rounded-lg bg-[#F4F9F5] border border-emerald-200 space-y-2">
+                      <div className="grid grid-cols-2 gap-2">
+                        <input
+                          type="number"
+                          step="0.5"
+                          value={counterDraft.price}
+                          onChange={(e) => setCounterDraft((d) => d && { ...d, price: e.target.value })}
+                          placeholder="Counter ₹/kg"
+                          className="p-1.5 rounded border bg-white"
+                        />
+                        <input
+                          type="number"
+                          step="1"
+                          value={counterDraft.qty}
+                          onChange={(e) => setCounterDraft((d) => d && { ...d, qty: e.target.value })}
+                          placeholder="Qty kg"
+                          className="p-1.5 rounded border bg-white"
+                        />
+                      </div>
+                      <input
+                        type="text"
+                        value={counterDraft.note}
+                        onChange={(e) => setCounterDraft((d) => d && { ...d, note: e.target.value })}
+                        placeholder="Note to buyer (optional)"
+                        className="w-full p-1.5 rounded border bg-white"
+                      />
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!counterDraft) return;
+                            void respondToBuyerOffer(fo.offer_id, 'counter', {
+                              price: parseFloat(counterDraft.price) || fo.price_per_kg_inr,
+                              qty: parseFloat(counterDraft.qty) || fo.quantity_kg,
+                              note: counterDraft.note
+                            });
+                          }}
+                          className="px-3 py-1 rounded bg-[#14291D] text-white font-semibold"
+                        >
+                          Send Counter
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setCounterDraft(null)}
+                          className="px-2 py-1 text-gray-500"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Net-Return Calculator */}

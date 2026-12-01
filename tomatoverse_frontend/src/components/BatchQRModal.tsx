@@ -29,7 +29,7 @@ export const BatchQRModal: React.FC<{
 
         <div className="border-2 border-dashed border-[#E5E7EB] rounded-xl p-5 text-center bg-[#F4F9F5]">
           <div className="text-xs font-extrabold uppercase tracking-wider text-[#1B9A46] mb-1">
-            TOMATOVERSE BATCH TAG
+            HARVESTIQ BATCH TAG
           </div>
           <div className="font-bold text-[#14291D] text-base mb-3">{batch.batch_name}</div>
           <div className="inline-block bg-white p-3 rounded-xl border border-[#E5E7EB] shadow-sm">
