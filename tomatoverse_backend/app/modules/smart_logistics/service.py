@@ -71,6 +71,13 @@ def add_transport_option(
     db: Optional[Database] = None,
 ) -> Dict[str, Any]:
     db = db or get_db()
+    vehicle_type = payload.vehicle_type.strip()
+    base_location = payload.base_location.strip()
+    if len(vehicle_type) < 2:
+        raise ValueError("Please enter a valid vehicle type (for example: Tata Ace or Tempo).")
+    if len(base_location) < 2:
+        raise ValueError("Please enter the vehicle's home place or base town.")
+
     vid = new_id("veh")
     now = utc_now_iso()
     source = "SAMPLE" if is_sample else "MANUAL"
@@ -84,13 +91,13 @@ def add_transport_option(
         (
             vid,
             uid,
-            payload.vehicle_type.strip(),
+            vehicle_type,
             round(payload.capacity_kg, 2),
             round(payload.rate_per_km_inr, 2),
             round(payload.flat_fee_inr, 2),
             round(payload.loading_charge_inr, 2),
-            payload.base_location.strip(),
-            payload.contact,
+            base_location,
+            payload.contact.strip() if payload.contact else None,
             source,
             1 if is_sample else 0,
             now,
@@ -120,21 +127,39 @@ def create_transport_request(
     db: Optional[Database] = None,
 ) -> Dict[str, Any]:
     db = db or get_db()
+    pickup = payload.pickup_location.strip()
+    destination = payload.destination.strip()
+    dest_district = payload.destination_district.strip()
+    if len(pickup) < 2:
+        raise ValueError("Please enter where the crop batch should be picked up.")
+    if len(destination) < 2:
+        raise ValueError("Please enter the destination market or buyer.")
+    if len(dest_district) < 2:
+        raise ValueError("Please enter the destination district.")
+    if not _parse_iso_dt(payload.required_datetime):
+        raise ValueError("Please choose a valid pick-up date and time.")
+
     batch = db.query_one("SELECT * FROM batches WHERE batch_id = ?", (payload.batch_id,))
     if not batch:
         raise KeyError("Batch not found")
     if role != "admin" and batch["uid"] != uid:
         raise PermissionError("Access denied to this batch")
     if payload.quantity_kg > float(batch["remaining_weight_kg"]):
-        raise ValueError(f"Requested quantity ({payload.quantity_kg} kg) exceeds remaining batch inventory ({batch['remaining_weight_kg']} kg)")
+        raise ValueError(
+            f"Requested weight ({payload.quantity_kg} kg) exceeds remaining batch inventory ({batch['remaining_weight_kg']} kg)"
+        )
 
     vehicle = None
     if payload.vehicle_id:
         vehicle = db.query_one("SELECT * FROM transport_options WHERE vehicle_id = ?", (payload.vehicle_id,))
         if not vehicle:
             raise KeyError("Selected vehicle option not found")
+        if not bool(vehicle.get("available", 1)):
+            raise ValueError("The selected vehicle is currently unavailable. Please choose another vehicle.")
         if payload.quantity_kg > float(vehicle["capacity_kg"]):
-            raise ValueError(f"Quantity ({payload.quantity_kg} kg) exceeds vehicle capacity ({vehicle['capacity_kg']} kg)")
+            raise ValueError(
+                f"Weight ({payload.quantity_kg} kg) exceeds the selected vehicle capacity ({vehicle['capacity_kg']} kg)"
+            )
 
     breakdown = estimate_transport_cost(payload.estimated_distance_km, vehicle)
     req_id = new_id("treq")
@@ -154,13 +179,13 @@ def create_transport_request(
                 req_id,
                 batch["uid"],
                 payload.batch_id,
-                payload.pickup_location.strip(),
-                payload.destination.strip(),
-                payload.destination_district.strip(),
+                pickup,
+                destination,
+                dest_district,
                 round(payload.quantity_kg, 2),
                 payload.required_datetime,
                 payload.window_hours,
-                payload.requirements,
+                payload.requirements.strip() if payload.requirements else None,
                 payload.vehicle_id,
                 round(payload.estimated_distance_km, 2),
                 breakdown["total_estimated_cost_inr"],
@@ -181,15 +206,31 @@ def create_transport_request(
     return get_transport_request(req_id, db=db)
 
 
+def _enrich_transport_request(row: Dict[str, Any], db: Database) -> Dict[str, Any]:
+    row["cost_breakdown"] = json.loads(row.pop("cost_breakdown_json", "{}"))
+    row["is_sample"] = bool(row.get("is_sample"))
+    row["history"] = db.query_all("SELECT * FROM deliveries WHERE request_id = ? ORDER BY updated_at ASC", (row["request_id"],))
+    batch = db.query_one("SELECT batch_name FROM batches WHERE batch_id = ?", (row["batch_id"],))
+    row["batch_name"] = batch["batch_name"] if batch else None
+    if row.get("vehicle_id"):
+        veh = db.query_one(
+            "SELECT vehicle_type, capacity_kg, rate_per_km_inr FROM transport_options WHERE vehicle_id = ?",
+            (row["vehicle_id"],),
+        )
+        row["vehicle_type"] = veh["vehicle_type"] if veh else None
+        row["vehicle_capacity_kg"] = veh["capacity_kg"] if veh else None
+    else:
+        row["vehicle_type"] = None
+        row["vehicle_capacity_kg"] = None
+    return row
+
+
 def get_transport_request(request_id: str, db: Optional[Database] = None) -> Dict[str, Any]:
     db = db or get_db()
     row = db.query_one("SELECT * FROM transport_requests WHERE request_id = ?", (request_id,))
     if not row:
         raise KeyError("Transport request not found")
-    row["cost_breakdown"] = json.loads(row.pop("cost_breakdown_json", "{}"))
-    row["is_sample"] = bool(row.get("is_sample"))
-    row["history"] = db.query_all("SELECT * FROM deliveries WHERE request_id = ? ORDER BY updated_at ASC", (request_id,))
-    return row
+    return _enrich_transport_request(row, db)
 
 
 def list_transport_requests(uid: str, role: str = "farmer", db: Optional[Database] = None) -> List[Dict[str, Any]]:
@@ -198,11 +239,7 @@ def list_transport_requests(uid: str, role: str = "farmer", db: Optional[Databas
         rows = db.query_all("SELECT * FROM transport_requests ORDER BY created_at DESC")
     else:
         rows = db.query_all("SELECT * FROM transport_requests WHERE uid = ? ORDER BY created_at DESC", (uid,))
-    for r in rows:
-        r["cost_breakdown"] = json.loads(r.pop("cost_breakdown_json", "{}"))
-        r["is_sample"] = bool(r.get("is_sample"))
-        r["history"] = db.query_all("SELECT * FROM deliveries WHERE request_id = ? ORDER BY updated_at ASC", (r["request_id"],))
-    return rows
+    return [_enrich_transport_request(r, db) for r in rows]
 
 
 def transition_transport_status(
@@ -455,16 +492,21 @@ def record_completed_sale(
 
 def list_sales(uid: str, role: str = "farmer", q: Optional[str] = None, db: Optional[Database] = None) -> List[Dict[str, Any]]:
     db = db or get_db()
-    sql = "SELECT * FROM sales WHERE 1=1"
+    sql = """
+        SELECT s.*, b.batch_name
+        FROM sales s
+        LEFT JOIN batches b ON s.batch_id = b.batch_id
+        WHERE 1=1
+    """
     params: List[Any] = []
     if role != "admin":
-        sql += " AND uid = ?"
+        sql += " AND s.uid = ?"
         params.append(uid)
     if q:
         like = f"%{q.lower()}%"
-        sql += " AND (LOWER(batch_id) LIKE ? OR LOWER(buyer_or_market) LIKE ? OR LOWER(sale_id) LIKE ?)"
-        params.extend([like, like, like])
-    sql += " ORDER BY sold_at DESC"
+        sql += " AND (LOWER(s.batch_id) LIKE ? OR LOWER(s.buyer_or_market) LIKE ? OR LOWER(s.sale_id) LIKE ? OR LOWER(COALESCE(b.batch_name, '')) LIKE ?)"
+        params.extend([like, like, like, like])
+    sql += " ORDER BY s.sold_at DESC"
     rows = db.query_all(sql, tuple(params))
     for r in rows:
         r["is_sample"] = bool(r.get("is_sample"))

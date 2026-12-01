@@ -61,7 +61,7 @@ export const FreshGuardPage: React.FC<{
         setSelectedBatchId(res.assessments[0].batch_id);
       }
     } catch (e: any) {
-      setError(e.message || 'Failed to load FreshGuard');
+      setError(e.message || 'Could not load FreshGuard storage details');
     }
   };
 
@@ -71,7 +71,7 @@ export const FreshGuardPage: React.FC<{
       const res = await apiFetch(`/fresh-guard/batches/${bid}?range=${rng}`);
       setBatchDetail(res);
     } catch (e: any) {
-      setError(e.message || 'Could not load batch readings');
+      setError(e.message || 'Could not load storage readings for this lot');
     }
   };
 
@@ -97,11 +97,11 @@ export const FreshGuardPage: React.FC<{
           crate_label: crateLabel.trim() || undefined
         })
       });
-      setMsg(`Linked device ${deviceIdInput.trim()} to ${selectedBatchId} (read-only sensor mapping).`);
+      setMsg(`Sensor ${deviceIdInput.trim()} is now linked to ${selectedBatchId}.`);
       await loadOverview();
       await loadBatchTelemetry(selectedBatchId, timeRange);
     } catch (e: any) {
-      setError(e.message || 'Failed to link device');
+      setError(e.message || 'Could not link sensor to this lot');
     }
   };
 
@@ -119,11 +119,11 @@ export const FreshGuardPage: React.FC<{
           weight_kg: manualWeight ? parseFloat(manualWeight) : null
         })
       });
-      setMsg('Manual reading saved (MANUAL badge) & freshness updated.');
+      setMsg('Your storage reading is saved and freshness is updated.');
       await loadOverview();
       await loadBatchTelemetry(selectedBatchId, timeRange);
     } catch (e: any) {
-      setError(e.message || 'Failed to save manual reading');
+      setError(e.message || 'Could not save your reading');
     }
   };
 
@@ -138,7 +138,7 @@ export const FreshGuardPage: React.FC<{
       method: 'PUT',
       body: JSON.stringify(thresholds)
     });
-    setMsg('Alert thresholds updated.');
+    setMsg('Warning limits saved.');
     setShowThresholds(false);
     await loadOverview();
   };
@@ -170,11 +170,11 @@ export const FreshGuardPage: React.FC<{
           <div className="space-y-1">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-xs font-semibold">
               {isOnline || bridgePacket ? <Wifi className="w-3.5 h-3.5 animate-pulse" /> : <WifiOff className="w-3.5 h-3.5" />}
-              FreshGuard — Read-Only ESP32 Storage Monitor
+              FreshGuard — Storage Health Monitor
             </div>
-            <h2 className="text-2xl font-bold tracking-tight">Storage Telemetry & Freshness Risk</h2>
+            <h2 className="text-2xl font-bold tracking-tight">Storage Conditions & Crop Freshness</h2>
             <p className="text-xs text-emerald-50">
-              Reads stored ESP32 data without altering sensor firmware or endpoints. Offline sensors show exact last-received timestamp.
+              Shows temperature, air moisture, and weight from your storage sensor. If the sensor is offline, it shows when the last reading arrived.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -182,7 +182,7 @@ export const FreshGuardPage: React.FC<{
               onClick={() => setShowThresholds((v) => !v)}
               className="px-4 py-2.5 rounded-xl bg-[#14291D] hover:bg-black text-white font-semibold text-xs flex items-center gap-1.5 tap-target"
             >
-              <SlidersHorizontal className="w-4 h-4" /> Threshold Rules
+              <SlidersHorizontal className="w-4 h-4" /> Warning Limits
             </button>
           </div>
         </div>
@@ -194,27 +194,27 @@ export const FreshGuardPage: React.FC<{
       {/* Configurable Alert Thresholds */}
       {showThresholds && (
         <form onSubmit={handleSaveThresholds} className="bg-white rounded-2xl border border-[#E5E7EB] p-5 shadow-sm space-y-3">
-          <h3 className="font-bold text-sm text-[#14291D]">Configurable FreshGuard Alert Thresholds</h3>
+          <h3 className="font-bold text-sm text-[#14291D]">Set FreshGuard Warning Limits</h3>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
             <div>
-              <label className="font-semibold text-[#64748B]">Temp High (°C)</label>
+              <label className="font-semibold text-[#64748B]">Too Warm (°C)</label>
               <input type="number" step="0.5" value={thresholds.temp_high_c} onChange={(e) => setThresholds({ ...thresholds, temp_high_c: parseFloat(e.target.value) })} className="mt-1 w-full p-2 rounded-xl border border-[#E5E7EB]" />
             </div>
             <div>
-              <label className="font-semibold text-[#64748B]">Temp Critical (°C)</label>
+              <label className="font-semibold text-[#64748B]">Dangerously Hot (°C)</label>
               <input type="number" step="0.5" value={thresholds.temp_critical_c} onChange={(e) => setThresholds({ ...thresholds, temp_critical_c: parseFloat(e.target.value) })} className="mt-1 w-full p-2 rounded-xl border border-[#E5E7EB]" />
             </div>
             <div>
-              <label className="font-semibold text-[#64748B]">Humidity High (%)</label>
+              <label className="font-semibold text-[#64748B]">Too Damp / Humid (%)</label>
               <input type="number" step="1" value={thresholds.humidity_high_pct} onChange={(e) => setThresholds({ ...thresholds, humidity_high_pct: parseFloat(e.target.value) })} className="mt-1 w-full p-2 rounded-xl border border-[#E5E7EB]" />
             </div>
             <div>
-              <label className="font-semibold text-[#64748B]">Humidity Low (%)</label>
+              <label className="font-semibold text-[#64748B]">Too Dry (%)</label>
               <input type="number" step="1" value={thresholds.humidity_low_pct} onChange={(e) => setThresholds({ ...thresholds, humidity_low_pct: parseFloat(e.target.value) })} className="mt-1 w-full p-2 rounded-xl border border-[#E5E7EB]" />
             </div>
           </div>
           <button type="submit" className="px-4 py-2.5 rounded-xl bg-[#1B9A46] text-white font-semibold text-xs">
-            Save Thresholds
+            Save Limits
           </button>
         </form>
       )}
@@ -222,13 +222,13 @@ export const FreshGuardPage: React.FC<{
       {/* Batch Selector + Link ESP32 Device */}
       <div className="bg-white rounded-2xl border border-[#E5E7EB] p-4 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-3">
-          <label className="text-xs font-bold text-[#14291D]">Inspect Batch:</label>
+          <label className="text-xs font-bold text-[#14291D]">Select Crop Batch:</label>
           <select
             value={selectedBatchId}
             onChange={(e) => setSelectedBatchId(e.target.value)}
             className="p-2.5 rounded-xl border border-[#E5E7EB] text-sm font-semibold bg-[#F4F9F5]"
           >
-            {assessments.length === 0 && <option value="">No active batches</option>}
+            {assessments.length === 0 && <option value="">No crop batches yet</option>}
             {assessments.map((a) => (
               <option key={a.batch_id} value={a.batch_id}>
                 {a.batch_name} ({a.batch_id})
@@ -252,11 +252,11 @@ export const FreshGuardPage: React.FC<{
           <input
             value={crateLabel}
             onChange={(e) => setCrateLabel(e.target.value)}
-            placeholder="Crate label (optional)"
+            placeholder="Crate name (optional)"
             className="p-2.5 rounded-xl border border-[#E5E7EB]"
           />
           <button type="submit" className="px-4 py-2.5 rounded-xl bg-[#14291D] text-white font-semibold flex items-center gap-1.5 tap-target">
-            <Link2 className="w-3.5 h-3.5" /> Link Device to Batch
+            <Link2 className="w-3.5 h-3.5" /> Link Sensor to Lot
           </button>
         </form>
       </div>
@@ -274,21 +274,21 @@ export const FreshGuardPage: React.FC<{
             {tempDisplay != null ? `${tempDisplay}°C` : '--'}
           </div>
           <div className="text-xs text-[#64748B] mt-1">
-            {activeAssessment?.connection_status === 'Offline' ? activeAssessment.status_message : 'Optimal: 13–21°C'}
+            {activeAssessment?.connection_status === 'Offline' ? activeAssessment.status_message : 'Best: 13–21°C'}
           </div>
         </div>
 
         <div className="bg-white rounded-2xl border border-[#E5E7EB] p-5 shadow-sm">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-[#64748B] flex items-center gap-1.5">
-              <Droplets className="w-4 h-4 text-sky-600" /> Storage Humidity
+              <Droplets className="w-4 h-4 text-sky-600" /> Storage Air Moisture
             </span>
             <SourceBadge source={activeAssessment?.telemetry_source || (bridgePacket ? 'LIVE' : 'MANUAL')} />
           </div>
           <div className="text-3xl font-bold text-[#14291D] mt-2">
             {humDisplay != null ? `${humDisplay}%` : '--'}
           </div>
-          <div className="text-xs text-[#64748B] mt-1">Target band: 85–92% RH</div>
+          <div className="text-xs text-[#64748B] mt-1">Best range: 85–92%</div>
         </div>
 
         <div className="bg-white rounded-2xl border border-[#E5E7EB] p-5 shadow-sm">
@@ -299,10 +299,10 @@ export const FreshGuardPage: React.FC<{
             <SourceBadge source={hxWeight != null ? activeAssessment?.telemetry_source || 'LIVE' : 'MANUAL'} />
           </div>
           <div className="text-3xl font-bold text-[#14291D] mt-2">
-            {hxWeight != null ? `${hxWeight} kg` : 'No HX711 data'}
+            {hxWeight != null ? `${hxWeight} kg` : 'No weight reading yet'}
           </div>
           <div className="text-xs text-[#64748B] mt-1">
-            Measured shrink: {activeAssessment?.weight_loss_pct ?? 0}%
+            Weight lost: {activeAssessment?.weight_loss_pct ?? 0}%
           </div>
         </div>
 
@@ -318,7 +318,7 @@ export const FreshGuardPage: React.FC<{
             {moistureVal != null ? `${moistureVal}%` : '--'}
           </div>
           <button onClick={onOpenSettings} className="text-[11px] font-bold text-amber-900 underline mt-1 text-left">
-            Isolated from tomato freshness · Type: {user.moisture_sensor_type} →
+            Isolated from crop freshness · Type: {user.moisture_sensor_type} →
           </button>
         </div>
       </div>
@@ -329,12 +329,12 @@ export const FreshGuardPage: React.FC<{
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="text-lg font-bold text-[#14291D]">Freshness Risk Assessment</h3>
+                <h3 className="text-lg font-bold text-[#14291D]">Freshness & Spoilage Check</h3>
                 <RiskChip risk={activeAssessment.risk_level} />
                 <SourceBadge source={activeAssessment.days_left_source} />
               </div>
               <p className="text-sm text-[#14291D] mt-1">
-                Estimated remaining shelf life: <b>{activeAssessment.days_left_range_label}</b> · Confidence:{' '}
+                How many days it may stay fresh: <b>{activeAssessment.days_left_range_label}</b> · Certainty:{' '}
                 <b>{activeAssessment.confidence}</b>
               </p>
             </div>
@@ -345,14 +345,14 @@ export const FreshGuardPage: React.FC<{
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div className="p-4 rounded-xl bg-[#F4F9F5] border border-[#E5E7EB] space-y-1.5 text-xs">
-              <div className="font-bold text-[#14291D]">Factors Explaining This Estimate:</div>
+              <div className="font-bold text-[#14291D]">Why We Estimate This:</div>
               {activeAssessment.factors.map((f, i) => (
                 <div key={i} className="text-[#14291D]">• {f}</div>
               ))}
             </div>
             <div className="p-4 rounded-xl bg-white border border-[#E5E7EB] space-y-2 text-xs">
               <div className="font-bold text-[#14291D] flex items-center gap-1.5">
-                <ShieldAlert className="w-4 h-4 text-[#1B9A46]" /> Practical Storage Actions
+                <ShieldAlert className="w-4 h-4 text-[#1B9A46]" /> What You Can Do to Keep Produce Fresh
               </div>
               {activeAssessment.storage_actions.map((act, i) => (
                 <div key={i} className="p-2 rounded-lg bg-stone-50 border border-[#E5E7EB]">
@@ -370,8 +370,8 @@ export const FreshGuardPage: React.FC<{
         <div className="lg:col-span-2 bg-white rounded-2xl border border-[#E5E7EB] p-5 shadow-sm space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="font-bold text-[#14291D] text-base">Stored Telemetry History</h3>
-              <p className="text-xs text-[#64748B]">Time-series from linked ESP32 readings</p>
+              <h3 className="font-bold text-[#14291D] text-base">Past Storage Readings</h3>
+              <p className="text-xs text-[#64748B]">Temperature and air moisture recorded over time</p>
             </div>
             <div className="flex gap-1">
               {(['1h', '6h', '24h', '7d', 'all'] as const).map((r) => (
@@ -391,7 +391,7 @@ export const FreshGuardPage: React.FC<{
           <div className="h-64 w-full">
             {chartData.length === 0 ? (
               <div className="h-full flex items-center justify-center text-xs text-[#64748B] border border-dashed border-[#E5E7EB] rounded-xl">
-                No stored readings for this time range yet. Link an ESP32 device or enter a manual reading.
+                No readings for this time yet. Link your sensor or enter a reading on the right.
               </div>
             ) : (
               <ResponsiveContainer width="100%" height="100%">
@@ -410,26 +410,26 @@ export const FreshGuardPage: React.FC<{
 
         <form onSubmit={handleManualSubmit} className="bg-white rounded-2xl border border-[#E5E7EB] p-5 shadow-sm space-y-3">
           <div className="flex items-center justify-between">
-            <h3 className="font-bold text-[#14291D] text-base">Manual Reading Fallback</h3>
+            <h3 className="font-bold text-[#14291D] text-base">Enter Readings Yourself</h3>
             <SourceBadge source="MANUAL" />
           </div>
-          <p className="text-xs text-[#64748B]">Enter shed thermometer/hygrometer readings when hardware is offline.</p>
+          <p className="text-xs text-[#64748B]">Enter storage temperature and air moisture yourself if your sensor is offline.</p>
           <div className="grid grid-cols-3 gap-2 text-xs">
             <div>
               <label className="font-semibold text-[#14291D]">Temp °C</label>
               <input type="number" step="0.1" value={manualTemp} onChange={(e) => setManualTemp(e.target.value)} className="mt-1 w-full p-2 rounded-xl border border-[#E5E7EB]" />
             </div>
             <div>
-              <label className="font-semibold text-[#14291D]">RH %</label>
+              <label className="font-semibold text-[#14291D]">Moisture %</label>
               <input type="number" step="0.5" value={manualHum} onChange={(e) => setManualHum(e.target.value)} className="mt-1 w-full p-2 rounded-xl border border-[#E5E7EB]" />
             </div>
             <div>
               <label className="font-semibold text-[#14291D]">Weight kg</label>
-              <input type="number" step="0.1" value={manualWeight} onChange={(e) => setManualWeight(e.target.value)} placeholder="opt" className="mt-1 w-full p-2 rounded-xl border border-[#E5E7EB]" />
+              <input type="number" step="0.1" value={manualWeight} onChange={(e) => setManualWeight(e.target.value)} placeholder="optional" className="mt-1 w-full p-2 rounded-xl border border-[#E5E7EB]" />
             </div>
           </div>
           <button type="submit" disabled={!selectedBatchId} className="w-full py-3 rounded-xl bg-[#1B9A46] hover:bg-[#158039] text-white font-semibold text-sm tap-target">
-            Save Manual Reading
+            Save Your Reading
           </button>
         </form>
       </div>
@@ -437,10 +437,10 @@ export const FreshGuardPage: React.FC<{
       {/* Deduplicated Threshold Alerts */}
       <div className="bg-white rounded-2xl border border-[#E5E7EB] p-5 shadow-sm space-y-3">
         <h3 className="font-bold text-[#14291D] text-base flex items-center gap-2">
-          <Bell className="w-5 h-5 text-red-600" /> Storage Threshold Alerts
+          <Bell className="w-5 h-5 text-red-600" /> Storage Warning Alerts
         </h3>
         {(overview?.alerts || []).length === 0 ? (
-          <div className="text-xs text-[#64748B]">No alerts recorded.</div>
+          <div className="text-xs text-[#64748B]">No storage warnings right now.</div>
         ) : (
           <div className="space-y-2">
             {overview.alerts.map((al: any) => (
@@ -463,11 +463,11 @@ export const FreshGuardPage: React.FC<{
                     onClick={() => handleAckAlert(al.alert_id)}
                     className="px-3 py-1.5 rounded-lg bg-[#14291D] text-white font-semibold text-xs"
                   >
-                    Acknowledge
+                    Mark as Seen
                   </button>
                 ) : (
                   <span className="text-[11px] font-semibold text-[#1B9A46] flex items-center gap-1">
-                    <CheckCircle2 className="w-3.5 h-3.5" /> Acknowledged
+                    <CheckCircle2 className="w-3.5 h-3.5" /> Seen
                   </span>
                 )}
               </div>

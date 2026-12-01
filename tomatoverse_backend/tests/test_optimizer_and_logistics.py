@@ -193,3 +193,204 @@ def test_optimizer_ranking_split_sale_and_logistics_atomic_inventory(db):
     csv_text = export_sales_and_deliveries_csv(uid="demo-farmer-mysuru", db=db)
     assert b1["batch_id"] in csv_text
     assert "SALE" in csv_text
+
+
+def test_smart_logistics_validation_and_enrichment(db):
+    import asyncio
+    import httpx
+    from app.core.config import settings
+    from app.main import app
+    from app.modules.smart_logistics.service import list_sales, list_transport_requests
+
+    settings.ENABLE_SENSOR_BRIDGE_POLL = False
+
+    def call_api(method: str, url: str, **kwargs):
+        async def _call():
+            transport = httpx.ASGITransport(app=app)
+            async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+                return await client.request(method, url, **kwargs)
+        return asyncio.run(_call())
+
+    # Register a fresh farmer user via auth API
+    reg = call_api(
+        "POST",
+        "/auth/register",
+        json={
+            "full_name": "Kaveri Farmer",
+            "mobile_number": "9845112233",
+            "password": "Password123",
+            "confirm_password": "Password123",
+            "district": "Mandya",
+            "state": "Karnataka",
+            "role": "farmer",
+            "preferred_language": "en",
+        },
+    )
+    assert reg.status_code == 200
+    uid = reg.json()["user"]["uid"]
+    headers = {"Authorization": f"Bearer {reg.json()['access_token']}"}
+
+    today = datetime.now(timezone.utc).date()
+    batch = register_batch(
+        BatchCreateRequest(
+            batch_name="Plot 2 Onion Harvest",
+            variety="naati_local",
+            harvest_date=today.isoformat(),
+            quantity_crates=4,
+            initial_weight_kg=80.0,
+            location="Mandya",
+            ripeness_stage=RipenessStage.TURNING,
+            grade="A",
+            defect_pct=0.0,
+        ),
+        uid=uid,
+        db=db,
+    )["batch"]
+
+    # Whitespace-only vehicle fields rejected via HTTP API
+    bad_veh = call_api(
+        "POST",
+        "/smart-logistics/options",
+        headers=headers,
+        json={
+            "vehicle_type": "   ",
+            "capacity_kg": 300.0,
+            "rate_per_km_inr": 15.0,
+            "loading_charge_inr": 50.0,
+            "base_location": "Mandya",
+        },
+    )
+    assert bad_veh.status_code == 400
+
+    veh_res = call_api(
+        "POST",
+        "/smart-logistics/options",
+        headers=headers,
+        json={
+            "vehicle_type": "Mini Tempo",
+            "capacity_kg": 50.0,
+            "rate_per_km_inr": 20.0,
+            "loading_charge_inr": 100.0,
+            "base_location": "Mandya",
+            "contact": "9876543210",
+        },
+    )
+    assert veh_res.status_code == 200
+    veh = veh_res.json()["option"]
+
+    # Rejects invalid pickup date/time
+    bad_dt = call_api(
+        "POST",
+        "/smart-logistics/requests",
+        headers=headers,
+        json={
+            "batch_id": batch["batch_id"],
+            "pickup_location": "Mandya Farm",
+            "destination": "Mysuru APMC",
+            "destination_district": "Mysuru",
+            "quantity_kg": 40.0,
+            "required_datetime": "not-a-date",
+            "estimated_distance_km": 20.0,
+        },
+    )
+    assert bad_dt.status_code == 400
+
+    # Rejects weight > vehicle capacity
+    over_cap = call_api(
+        "POST",
+        "/smart-logistics/requests",
+        headers=headers,
+        json={
+            "batch_id": batch["batch_id"],
+            "pickup_location": "Mandya Farm",
+            "destination": "Mysuru APMC",
+            "destination_district": "Mysuru",
+            "quantity_kg": 60.0,
+            "required_datetime": (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat(),
+            "estimated_distance_km": 20.0,
+            "vehicle_id": veh["vehicle_id"],
+        },
+    )
+    assert over_cap.status_code == 400
+    assert "capacity" in over_cap.json()["detail"].lower()
+
+    # Valid booking via HTTP API enriches batch_name and vehicle_type
+    req_dt = (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()
+    created_res = call_api(
+        "POST",
+        "/smart-logistics/requests",
+        headers=headers,
+        json={
+            "batch_id": batch["batch_id"],
+            "pickup_location": "Mandya Farm",
+            "destination": "Mysuru APMC",
+            "destination_district": "Mysuru",
+            "quantity_kg": 40.0,
+            "required_datetime": req_dt,
+            "estimated_distance_km": 20.0,
+            "vehicle_id": veh["vehicle_id"],
+            "requirements": "Morning pick-up",
+        },
+    )
+    assert created_res.status_code == 200
+    created = created_res.json()["request"]
+    assert created["batch_name"] == "Plot 2 Onion Harvest"
+    assert created["vehicle_type"] == "Mini Tempo"
+    assert created["status"] == "Requested"
+    assert created["estimated_cost_inr"] == 550.0  # 20*20 + 100 + 50
+
+    # Status transition via HTTP API
+    conf_res = call_api(
+        "PATCH",
+        f"/smart-logistics/requests/{created['request_id']}/status",
+        headers=headers,
+        json={"status": "Confirmed"},
+    )
+    assert conf_res.status_code == 200
+    assert conf_res.json()["request"]["status"] == "Confirmed"
+
+    # Invalid skip transition via HTTP API
+    bad_trans = call_api(
+        "PATCH",
+        f"/smart-logistics/requests/{created['request_id']}/status",
+        headers=headers,
+        json={"status": "Delivered"},
+    )
+    assert bad_trans.status_code == 400
+
+    # Cost estimate endpoint
+    res_ok = call_api("GET", f"/smart-logistics/cost-estimate?distance_km=14&vehicle_id={veh['vehicle_id']}", headers=headers)
+    assert res_ok.status_code == 200
+    est = res_ok.json()["estimate"]
+    assert est["distance_km"] == 14.0
+    assert est["rate_per_km_inr"] == 20.0
+    assert est["total_estimated_cost_inr"] == 430.0  # 14*20 + 100 + 50
+
+    res_missing = call_api("GET", "/smart-logistics/cost-estimate?distance_km=14&vehicle_id=veh_does_not_exist", headers=headers)
+    assert res_missing.status_code == 404
+
+    # Completed sale via HTTP API & overselling guard
+    sale_res = call_api(
+        "POST",
+        "/smart-logistics/sales",
+        headers=headers,
+        json={
+            "batch_id": batch["batch_id"],
+            "buyer_or_market": "Mysuru APMC",
+            "quantity_kg": 30.0,
+            "price_per_kg_inr": 22.0,
+            "transport_cost_inr": 150.0,
+            "commission_inr": 30.0,
+        },
+    )
+    assert sale_res.status_code == 200
+    assert sale_res.json()["batch"]["remaining_weight_kg"] == 50.0
+
+    sales_list = call_api("GET", "/smart-logistics/sales?q=Onion", headers=headers)
+    assert sales_list.status_code == 200
+    assert len(sales_list.json()["sales"]) == 1
+    assert sales_list.json()["sales"][0]["batch_name"] == "Plot 2 Onion Harvest"
+
+    csv_res = call_api("GET", "/smart-logistics/export/csv", headers=headers)
+    assert csv_res.status_code == 200
+    assert batch["batch_id"] in csv_res.text

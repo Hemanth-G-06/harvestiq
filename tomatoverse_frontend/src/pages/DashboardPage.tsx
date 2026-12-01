@@ -10,12 +10,18 @@ import {
   ArrowRight,
   RefreshCw,
   AlertTriangle,
-  CheckCircle2
+  CheckCircle2,
+  Droplets,
+  Sun,
+  Power,
+  Wifi,
+  WifiOff,
+  Cpu
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { SourceBadge } from '../components/SourceBadge';
 import { CategoryBadge, RiskChip } from '../components/RiskChip';
-import type { LiveBridgePacket } from '../hooks/useLiveStream';
+import { sendRelayCommand, type LiveBridgePacket } from '../hooks/useLiveStream';
 import type { UserProfile } from '../lib/types';
 
 export type NavTab =
@@ -36,6 +42,8 @@ export const DashboardPage: React.FC<{
   const [summary, setSummary] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [relayBusy, setRelayBusy] = useState<1 | 2 | null>(null);
+  const [relayNotice, setRelayNotice] = useState<{ ok: boolean; text: string } | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -44,7 +52,7 @@ export const DashboardPage: React.FC<{
       const res = await apiFetch('/dashboard/summary', {}, 'dashboard_summary');
       setSummary(res);
     } catch (e: any) {
-      setError(e.message || 'Could not load dashboard');
+      setError(e.message || 'Could not load your farm overview');
     } finally {
       setLoading(false);
     }
@@ -52,10 +60,29 @@ export const DashboardPage: React.FC<{
 
   useEffect(() => {
     load();
-  }, [bridgePacket?.timestamp]);
+  }, []);
+
+  const handleRelay = async (channel: 1 | 2, state: 'ON' | 'OFF') => {
+    setRelayBusy(channel);
+    setRelayNotice(null);
+    try {
+      const res = await sendRelayCommand(channel, state);
+      setRelayNotice({
+        ok: true,
+        text: res.message || `Sent ${state} command to esp32/relay${channel}`,
+      });
+    } catch (e: any) {
+      setRelayNotice({
+        ok: false,
+        text: e?.message || `Could not publish to esp32/relay${channel}`,
+      });
+    } finally {
+      setRelayBusy(null);
+    }
+  };
 
   if (loading && !summary) {
-    return <div className="p-10 text-center text-sm text-[#64748B]">Loading HARVESTIQ Dashboard...</div>;
+    return <div className="p-10 text-center text-sm text-[#64748B]">Loading your farm overview...</div>;
   }
 
   if (error && !summary) {
@@ -63,16 +90,16 @@ export const DashboardPage: React.FC<{
       <div className="p-6 rounded-2xl bg-red-50 border border-red-200 text-sm text-red-800 flex items-center justify-between">
         <span>{error}</span>
         <button onClick={load} className="px-4 py-2 rounded-xl bg-red-600 text-white font-semibold text-xs">
-          Retry
+          Try Again
         </button>
       </div>
     );
   }
 
   const sensor = summary?.sensor_summary || {};
-  const liveTemp = bridgePacket?.temperature ?? sensor.temperature_c ?? null;
-  const liveHum = bridgePacket?.humidity ?? sensor.humidity_pct ?? null;
-  const sensorSource = bridgePacket ? 'LIVE' : sensor.source || 'OFFLINE';
+  const liveTemp = bridgePacket?.temperature ?? (sensor.source === 'LIVE' ? sensor.temperature_c : null) ?? null;
+  const liveHum = bridgePacket?.humidity ?? (sensor.source === 'LIVE' ? sensor.humidity_pct : null) ?? null;
+  const sensorSource = bridgePacket ? 'LIVE' : sensor.source === 'LIVE' ? 'LIVE' : 'OFFLINE';
   const topRec = summary?.top_recommendation;
 
   return (
@@ -82,22 +109,22 @@ export const DashboardPage: React.FC<{
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
           <div className="space-y-2 max-w-2xl">
             <div className="flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-wider text-emerald-100">
-              <span>5-Module Intelligence Summary · {user.village}, {user.district}</span>
+              <span>Your Farm Summary · {user.village}, {user.district}</span>
               {summary?.test_mode_enabled && (
                 <span className="px-2 py-0.5 rounded-full bg-amber-400 text-[#14291D] font-extrabold text-[10px]">
-                  TEST MODE ACTIVE (SAMPLE)
+                  DEMO MODE (SAMPLE DATA)
                 </span>
               )}
             </div>
             <div className="text-2xl sm:text-3xl font-bold tracking-tight leading-snug">
               {topRec
-                ? `${topRec.category}: "${topRec.batch_name}" (${topRec.days_left_range_label} left)`
-                : 'Register Your First Tomato Batch in HarvestVision'}
+                ? `${topRec.category}: "${topRec.batch_name}" (${topRec.days_left_range_label} left fresh)`
+                : 'Add Your First Crop Batch in HarvestVision'}
             </div>
             <p className="text-sm text-emerald-50">
               {topRec
-                ? `Best option: ${topRec.best_market_or_buyer} · Est. net ₹${topRec.expected_net_inr?.toFixed(0)} (₹${topRec.expected_net_per_kg}/kg). ${summary?.optimizer_headline || ''}`
-                : 'Connect HarvestVision batches, FreshGuard ESP32 telemetry, MandiConnect prices, HarvestOptimizer, and SmartLogistics.'}
+                ? `Best place to sell: ${topRec.best_market_or_buyer} · Expected profit ₹${topRec.expected_net_inr?.toFixed(0)} (₹${topRec.expected_net_per_kg}/kg). ${summary?.optimizer_headline || ''}`
+                : 'Use HarvestVision for crop batches, FreshGuard for storage health, MandiConnect for prices & buyers, HarvestOptimizer for selling advice, and SmartLogistics for transport.'}
             </p>
           </div>
 
@@ -126,14 +153,14 @@ export const DashboardPage: React.FC<{
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-[#64748B] flex items-center gap-1.5">
-              <Package className="w-4 h-4 text-[#1B9A46]" /> Active Batches
+              <Package className="w-4 h-4 text-[#1B9A46]" /> Crop Batches
             </span>
           </div>
           <div className="text-2xl sm:text-3xl font-bold text-[#14291D] mt-2">
             {summary?.active_batches_count ?? 0}
           </div>
           <div className="text-xs text-[#64748B] mt-1 flex items-center gap-1">
-            <Scale className="w-3.5 h-3.5 text-[#1B9A46]" /> {summary?.remaining_kg_total ?? 0} kg remaining
+            <Scale className="w-3.5 h-3.5 text-[#1B9A46]" /> {summary?.remaining_kg_total ?? 0} kg left to sell
           </div>
         </button>
 
@@ -143,9 +170,15 @@ export const DashboardPage: React.FC<{
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-[#64748B] flex items-center gap-1.5">
-              <Thermometer className="w-4 h-4 text-[#1B9A46]" /> Live Storage
+              <Thermometer className="w-4 h-4 text-[#1B9A46]" /> Storage Now
             </span>
-            <SourceBadge source={sensorSource === 'OFFLINE' ? 'MANUAL' : sensorSource} />
+            {sensorSource === 'LIVE' ? (
+              <SourceBadge source="LIVE" />
+            ) : (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold tracking-wide uppercase rounded-full border bg-slate-100 text-slate-700 border-slate-300">
+                OFFLINE
+              </span>
+            )}
           </div>
           <div className="text-2xl sm:text-3xl font-bold text-[#14291D] mt-2">
             {liveTemp != null ? `${liveTemp}°C` : 'Offline'}
@@ -153,7 +186,13 @@ export const DashboardPage: React.FC<{
               <span className="text-base font-semibold text-[#64748B] ml-2">{liveHum}% RH</span>
             )}
           </div>
-          <div className="text-xs text-[#64748B] mt-1 truncate">{sensor.status_message}</div>
+          <div className="text-xs text-[#64748B] mt-1 truncate">
+            {sensorSource === 'LIVE'
+              ? bridgePacket
+                ? `Live from ${bridgePacket.deviceId} · esp32/telemetry`
+                : sensor.status_message
+              : 'Waiting for live ESP32 data on esp32/telemetry'}
+          </div>
         </button>
 
         <button
@@ -162,14 +201,14 @@ export const DashboardPage: React.FC<{
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-[#64748B] flex items-center gap-1.5">
-              <Bell className="w-4 h-4 text-red-600" /> Open Alerts
+              <Bell className="w-4 h-4 text-red-600" /> Storage Warnings
             </span>
           </div>
           <div className="text-2xl sm:text-3xl font-bold text-[#14291D] mt-2">
             {summary?.open_alerts_count ?? 0}
           </div>
           <div className="text-xs text-[#64748B] mt-1">
-            {summary?.open_alerts_count > 0 ? 'Action required in FreshGuard' : 'All storage alerts clear'}
+            {summary?.open_alerts_count > 0 ? 'Needs attention in FreshGuard' : 'Storage looks good'}
           </div>
         </button>
 
@@ -179,16 +218,168 @@ export const DashboardPage: React.FC<{
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-[#64748B] flex items-center gap-1.5">
-              <Truck className="w-4 h-4 text-[#1B9A46]" /> Logistics & Sales
+              <Truck className="w-4 h-4 text-[#1B9A46]" /> Transport & Sales
             </span>
           </div>
           <div className="text-2xl sm:text-3xl font-bold text-[#14291D] mt-2">
-            {summary?.pending_deliveries_count ?? 0} pending
+            {summary?.pending_deliveries_count ?? 0} waiting
           </div>
           <div className="text-xs text-[#64748B] mt-1">
             {summary?.recent_sales_count ?? 0} completed sale(s)
           </div>
         </button>
+      </section>
+
+      {/* 2.5 Live ESP32 MQTT Telemetry & Controls */}
+      <section className="bg-white rounded-2xl border border-[#E5E7EB] p-5 shadow-sm space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-bold text-[#14291D] flex items-center gap-2">
+              <Cpu className="w-5 h-5 text-[#1B9A46]" /> Live ESP32 Sensor Telemetry
+            </h2>
+            <p className="text-xs text-[#64748B] mt-0.5">
+              Broker <span className="font-mono font-semibold text-[#14291D]">10.132.26.49:1883</span> · Topic{' '}
+              <span className="font-mono font-semibold text-[#14291D]">esp32/telemetry</span> · Device{' '}
+              <span className="font-mono font-semibold text-[#14291D]">
+                {bridgePacket?.deviceId || 'Waiting...'}
+              </span>
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {bridgePacket ? (
+              <SourceBadge source="LIVE" />
+            ) : (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-bold tracking-wide uppercase rounded-full border bg-slate-100 text-slate-700 border-slate-300">
+                <WifiOff className="w-3.5 h-3.5" /> Waiting for Live ESP32 Packet
+              </span>
+            )}
+            <span className="text-xs text-[#64748B]">
+              {bridgePacket?.timestamp
+                ? `Updated ${new Date(bridgePacket.timestamp).toLocaleTimeString()}`
+                : 'No live telemetry received yet'}
+            </span>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          <div className="p-3.5 rounded-xl bg-[#F8FAF9] border border-[#E5E7EB]">
+            <div className="text-xs font-semibold text-[#64748B] flex items-center gap-1.5">
+              <Thermometer className="w-3.5 h-3.5 text-[#1B9A46]" /> Temperature
+            </div>
+            <div className="text-xl font-bold text-[#14291D] mt-1">
+              {bridgePacket?.temperature != null ? `${bridgePacket.temperature}°C` : '--'}
+            </div>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-[#F8FAF9] border border-[#E5E7EB]">
+            <div className="text-xs font-semibold text-[#64748B] flex items-center gap-1.5">
+              <Droplets className="w-3.5 h-3.5 text-sky-600" /> Humidity
+            </div>
+            <div className="text-xl font-bold text-[#14291D] mt-1">
+              {bridgePacket?.humidity != null ? `${bridgePacket.humidity}%` : '--'}
+            </div>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-[#F8FAF9] border border-[#E5E7EB]">
+            <div className="text-xs font-semibold text-[#64748B] flex items-center gap-1.5">
+              <Droplets className="w-3.5 h-3.5 text-emerald-600" /> Soil Moisture
+            </div>
+            <div className="text-xl font-bold text-[#14291D] mt-1">
+              {bridgePacket?.soilPct != null ? `${bridgePacket.soilPct}%` : '--'}
+            </div>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-[#F8FAF9] border border-[#E5E7EB]">
+            <div className="text-xs font-semibold text-[#64748B] flex items-center gap-1.5">
+              <Sun className="w-3.5 h-3.5 text-amber-500" /> Light (LDR)
+            </div>
+            <div className="text-xl font-bold text-[#14291D] mt-1">
+              {bridgePacket?.ldrPct != null ? `${bridgePacket.ldrPct}%` : '--'}
+            </div>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-[#F8FAF9] border border-[#E5E7EB]">
+            <div className="text-xs font-semibold text-[#64748B] flex items-center gap-1.5">
+              <Wifi className="w-3.5 h-3.5 text-[#1B9A46]" /> ESP32 MQTT
+            </div>
+            <div className="text-base font-bold text-[#14291D] mt-1.5">
+              {bridgePacket?.mqtt === 1
+                ? 'Connected (1)'
+                : bridgePacket?.mqtt === 0
+                ? 'Disconnected (0)'
+                : '--'}
+            </div>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-[#F8FAF9] border border-[#E5E7EB]">
+            <div className="text-xs font-semibold text-[#64748B] flex items-center gap-1.5">
+              <Cpu className="w-3.5 h-3.5 text-[#64748B]" /> Device ID
+            </div>
+            <div className="text-base font-bold font-mono text-[#14291D] mt-1.5 truncate">
+              {bridgePacket?.deviceId ?? '--'}
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+          {[
+            { channel: 1 as const, label: 'Relay 1', topic: 'esp32/relay1', value: bridgePacket?.relay1 ?? null },
+            { channel: 2 as const, label: 'Relay 2', topic: 'esp32/relay2', value: bridgePacket?.relay2 ?? null },
+          ].map((relay) => (
+            <div
+              key={relay.channel}
+              className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-[#F4F9F5] border border-[#E5E7EB]"
+            >
+              <div>
+                <div className="text-sm font-bold text-[#14291D] flex items-center gap-1.5">
+                  <Power className="w-4 h-4 text-[#1B9A46]" /> {relay.label}
+                  <span
+                    className={`ml-1 px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                      relay.value === 1
+                        ? 'bg-emerald-100 text-emerald-900'
+                        : relay.value === 0
+                        ? 'bg-slate-200 text-slate-800'
+                        : 'bg-slate-100 text-slate-500'
+                    }`}
+                  >
+                    {relay.value === 1 ? 'ON (1)' : relay.value === 0 ? 'OFF (0)' : '--'}
+                  </span>
+                </div>
+                <div className="text-xs text-[#64748B] font-mono mt-0.5">Topic: {relay.topic}</div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={relayBusy === relay.channel}
+                  onClick={() => handleRelay(relay.channel, 'ON')}
+                  className="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#1B9A46] hover:bg-[#157c38] text-white disabled:opacity-50 transition"
+                >
+                  Turn ON
+                </button>
+                <button
+                  type="button"
+                  disabled={relayBusy === relay.channel}
+                  onClick={() => handleRelay(relay.channel, 'OFF')}
+                  className="px-3 py-1.5 rounded-lg text-xs font-bold bg-white hover:bg-slate-100 text-[#14291D] border border-[#E5E7EB] disabled:opacity-50 transition"
+                >
+                  Turn OFF
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {relayNotice && (
+          <div
+            className={`p-3 rounded-xl text-xs font-semibold border ${
+              relayNotice.ok
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                : 'bg-red-50 border-red-200 text-red-800'
+            }`}
+          >
+            {relayNotice.text}
+          </div>
+        )}
       </section>
 
       {/* 3. Module Flow Grid */}
@@ -198,13 +389,13 @@ export const DashboardPage: React.FC<{
           <div className="bg-white rounded-2xl border border-[#E5E7EB] p-5 shadow-sm space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-bold text-[#14291D] flex items-center gap-2">
-                <Sparkles className="w-5 h-5 text-[#1B9A46]" /> Top HarvestOptimizer Recommendation
+                <Sparkles className="w-5 h-5 text-[#1B9A46]" /> HarvestOptimizer: What to Sell First
               </h2>
               <button
                 onClick={() => onNavigate('harvestoptimizer')}
                 className="text-xs font-bold text-[#1B9A46] hover:underline"
               >
-                Open Optimizer →
+                See Full Advice →
               </button>
             </div>
 
@@ -234,7 +425,7 @@ export const DashboardPage: React.FC<{
                   </div>
                   <div className="text-right">
                     <div className="text-lg font-extrabold text-[#1B9A46]">₹{topRec.expected_net_inr?.toFixed(0)}</div>
-                    <div className="text-xs text-[#64748B]">₹{topRec.expected_net_per_kg}/kg net</div>
+                    <div className="text-xs text-[#64748B]">₹{topRec.expected_net_per_kg}/kg after costs</div>
                   </div>
                 </div>
                 <ul className="text-xs text-[#14291D] space-y-1 pt-1 border-t border-[#E5E7EB]">
@@ -245,7 +436,7 @@ export const DashboardPage: React.FC<{
               </div>
             ) : (
               <div className="p-6 text-center text-xs text-[#64748B] border border-dashed border-[#E5E7EB] rounded-xl">
-                No active batches yet. Register a batch in HarvestVision to generate recommendations.
+                No crop batches added yet. Add a crop batch in HarvestVision to get selling advice.
               </div>
             )}
           </div>
@@ -253,19 +444,19 @@ export const DashboardPage: React.FC<{
           <div className="bg-white rounded-2xl border border-[#E5E7EB] p-5 shadow-sm space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-bold text-[#14291D] flex items-center gap-2">
-                <AlertTriangle className="w-5 h-5 text-amber-600" /> Open FreshGuard Alerts
+                <AlertTriangle className="w-5 h-5 text-amber-600" /> FreshGuard Storage Warnings
               </h2>
               <button
                 onClick={() => onNavigate('freshguard')}
                 className="text-xs font-bold text-[#1B9A46] hover:underline"
               >
-                Manage in FreshGuard →
+                Check in FreshGuard →
               </button>
             </div>
 
             {(summary?.open_alerts || []).length === 0 ? (
               <div className="p-4 rounded-xl bg-[#F4F9F5] text-xs text-[#14291D] flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-[#1B9A46]" /> No open alerts.
+                <CheckCircle2 className="w-4 h-4 text-[#1B9A46]" /> No storage warnings right now.
               </div>
             ) : (
               <div className="space-y-2">
@@ -290,7 +481,7 @@ export const DashboardPage: React.FC<{
           <div className="bg-white rounded-2xl border border-[#E5E7EB] p-5 shadow-sm space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-bold text-[#14291D] flex items-center gap-2">
-                <Truck className="w-5 h-5 text-[#1B9A46]" /> Pending Deliveries
+                <Truck className="w-5 h-5 text-[#1B9A46]" /> Upcoming Deliveries
               </h2>
               <button
                 onClick={() => onNavigate('smartlogistics')}
@@ -301,7 +492,7 @@ export const DashboardPage: React.FC<{
             </div>
             {(summary?.pending_deliveries || []).length === 0 ? (
               <div className="text-xs text-[#64748B] p-4 rounded-xl border border-dashed border-[#E5E7EB] text-center">
-                No pending transport requests.
+                No transport trips waiting right now.
               </div>
             ) : (
               <div className="space-y-2">
@@ -323,7 +514,7 @@ export const DashboardPage: React.FC<{
           <div className="bg-white rounded-2xl border border-[#E5E7EB] p-5 shadow-sm space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-bold text-[#14291D] flex items-center gap-2">
-                <IndianRupee className="w-5 h-5 text-[#1B9A46]" /> Recent Completed Sales
+                <IndianRupee className="w-5 h-5 text-[#1B9A46]" /> Recent Sales
               </h2>
               <button
                 onClick={() => onNavigate('mandiconnect')}
@@ -334,7 +525,7 @@ export const DashboardPage: React.FC<{
             </div>
             {(summary?.recent_sales || []).length === 0 ? (
               <div className="text-xs text-[#64748B] p-4 rounded-xl border border-dashed border-[#E5E7EB] text-center">
-                No completed sales recorded yet.
+                No sales recorded yet.
               </div>
             ) : (
               <div className="space-y-2">
