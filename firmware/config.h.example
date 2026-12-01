@@ -1,0 +1,23 @@
+#ifndef TOMATOVERSE_CONFIG_H
+#define TOMATOVERSE_CONFIG_H
+
+// Copy this file to config.h and fill in your credentials (never commit config.h!)
+
+#define WIFI_SSID "YOUR_FARM_WIFI_SSID"
+#define WIFI_PASSWORD "YOUR_FARM_WIFI_PASSWORD"
+
+// Point to your FastAPI backend host IP on the local network
+#define BACKEND_INGEST_URL "http://192.168.1.100:8000/ingest/reading"
+
+// Unique device identifier and token registered in TomatoVerse Settings
+#define DEVICE_ID "esp32-crate-01"
+#define CRATE_ID  "CRATE-MYS-001"
+#define DEVICE_TOKEN "tv_dev_demo_token_001"
+
+// HX711 initial scale factor (calibrate using 5kg weight and 'C' serial command)
+#define DEFAULT_CALIBRATION_FACTOR 21450.0f
+
+// Set to 1 only if an optional soil/environment moisture probe is attached to GPIO 34
+#define ENABLE_OPTIONAL_MOISTURE 0
+
+#endif

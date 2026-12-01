@@ -1,0 +1,18 @@
+{
+  "name": "TOMATOVERSE",
+  "short_name": "TOMATOVERSE",
+  "description": "Every Crate Counts. Every Harvest Earns. Smart Tomato Post-Harvest Intelligence for Farmers.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fff5f3",
+  "theme_color": "#c92d1d",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/tomato-icon.svg",
+      "sizes": "192x192 512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

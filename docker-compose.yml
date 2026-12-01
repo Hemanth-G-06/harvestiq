@@ -1,0 +1,39 @@
+services:
+  sensor-bridge:
+    image: node:20-alpine
+    working_dir: /app
+    volumes:
+      - ./backend:/app
+    ports:
+      - "5001:5001"
+    environment:
+      - PORT=5001
+    command: sh -c "npm install --omit=dev && npm start"
+
+  tomatoverse-api:
+    image: python:3.11-slim
+    working_dir: /app/tomatoverse_backend
+    volumes:
+      - .:/app
+    ports:
+      - "8000:8000"
+    environment:
+      - TOMATOVERSE_API_PORT=8000
+      - EXISTING_SENSOR_BRIDGE_URL=http://sensor-bridge:5001
+    command: sh -c "pip install -r requirements.txt && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    depends_on:
+      - sensor-bridge
+
+  tomatoverse-web:
+    image: node:20-alpine
+    working_dir: /app/tomatoverse_frontend
+    volumes:
+      - ./tomatoverse_frontend:/app/tomatoverse_frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - VITE_API_URL=http://localhost:8000
+      - VITE_EXISTING_SENSOR_URL=http://localhost:5001
+    command: sh -c "npm install && npm run dev -- --port 3000 --host 0.0.0.0"
+    depends_on:
+      - tomatoverse-api

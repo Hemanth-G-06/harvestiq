@@ -1,0 +1,135 @@
+{
+  "version": "1.0.0",
+  "last_updated": "2026-12-01",
+  "calibration_note": "Conservative post-harvest tomato guidance. Verify thresholds with local KVK / ICAR-IIHR / NHB horticultural extension bulletins before commercial deployment.",
+  "category_thresholds": {
+    "sell_first_max_days": 2.0,
+    "sell_soon_max_days": 5.0,
+    "hold_min_days": 5.1,
+    "rescue_window_days": 2.0,
+    "source": "TO BE VERIFIED against ICAR/NHB/post-harvest literature"
+  },
+  "sensor_alert_thresholds": {
+    "temp_too_hot_c": 30.0,
+    "temp_critical_c": 34.0,
+    "temp_too_cold_c": 10.0,
+    "humidity_too_humid_pct": 95.0,
+    "humidity_too_dry_pct": 75.0,
+    "sudden_weight_drop_pct_per_hr": 3.5,
+    "sensor_offline_minutes": 15,
+    "implausible_temp_min_c": -5.0,
+    "implausible_temp_max_c": 65.0,
+    "implausible_humidity_min_pct": 0.0,
+    "implausible_humidity_max_pct": 100.0,
+    "implausible_weight_min_kg": 0.1,
+    "implausible_weight_max_kg": 150.0,
+    "source": "TO BE VERIFIED against ICAR/NHB/post-harvest literature"
+  },
+  "ripeness_stages": {
+    "mature_green": {
+      "display_name": "Mature Green",
+      "optimal_temp_c": [13.0, 21.0],
+      "optimal_humidity_pct": [85.0, 92.0],
+      "base_days_by_temp_band": [
+        { "min_c": 10.0, "max_c": 15.0, "min_days": 14, "max_days": 21, "note": "Cool-temperate mature green holding band (chilling injury risk below 12C)", "source": "TO BE VERIFIED against ICAR/NHB/post-harvest literature" },
+        { "min_c": 15.0, "max_c": 22.0, "min_days": 8,  "max_days": 14, "note": "Normal ambient ripening window for mature green fruit", "source": "TO BE VERIFIED against ICAR/NHB/post-harvest literature" },
+        { "min_c": 22.0, "max_c": 28.0, "min_days": 5,  "max_days": 9,  "note": "Warm Mysuru daytime storage accelerates chlorophyll loss", "source": "TO BE VERIFIED against ICAR/NHB/post-harvest literature" },
+        { "min_c": 28.0, "max_c": 34.0, "min_days": 3,  "max_days": 6,  "note": "High heat speeds ripening and moisture loss", "source": "TO BE VERIFIED against ICAR/NHB/post-harvest literature" },
+        { "min_c": 34.0, "max_c": 50.0, "min_days": 1,  "max_days": 3,  "note": "Severe heat stress causes uneven ripening and sunscald breakdown", "source": "TO BE VERIFIED against ICAR/NHB/post-harvest literature" }
+      ],
+      "source": "TO BE VERIFIED against ICAR/NHB/post-harvest literature"
+    },
+    "breaker": {
+      "display_name": "Breaker",
+      "optimal_temp_c": [13.0, 20.0],
+      "optimal_humidity_pct": [85.0, 92.0],
+      "base_days_by_temp_band": [
+        { "min_c": 10.0, "max_c": 15.0, "min_days": 10, "max_days": 15, "note": "Slow ripening band for breaker stage", "source": "TO BE VERIFIED against ICAR/NHB/post-harvest literature" },
+        { "min_c": 15.0, "max_c": 22.0, "min_days": 6,  "max_days": 10, "note": "Moderate ambient ripening window", "source": "TO BE VERIFIED against ICAR/NHB/post-harvest literature" },
+        { "min_c": 22.0, "max_c": 28.0, "min_days": 4,  "max_days": 7,  "note": "Warm storage shortens breaker-to-pink transition", "source": "TO BE VERIFIED against ICAR/NHB/post-harvest literature" },
+        { "min_c": 28.0, "max_c": 34.0, "min_days": 2,  "max_days": 4,  "note": "Hot ambient conditions accelerate softening", "source": "TO BE VERIFIED against ICAR/NHB/post-harvest literature" },
+        { "min_c": 34.0, "max_c": 50.0, "min_days": 1,  "max_days": 2,  "note": "Critical heat stress rapidly degrades firmness", "source": "TO BE VERIFIED against ICAR/NHB/post-harvest literature" }
+      ],
+      "source": "TO BE VERIFIED against ICAR/NHB/post-harvest literature"
+    },
+    "turning": {
+      "display_name": "Turning",
+      "optimal_temp_c": [12.0, 18.0],
+      "optimal_humidity_pct": [85.0, 92.0],
+      "base_days_by_temp_band": [
+        { "min_c": 10.0, "max_c": 15.0, "min_days": 7, "max_days": 11, "note": "Cool-storage holding band for turning tomatoes", "source": "TO BE VERIFIED against ICAR/NHB/post-harvest literature" },
+        { "min_c": 15.0, "max_c": 22.0, "min_days": 5, "max_days": 8,  "note": "Mild ambient storage for turning tomatoes", "source": "TO BE VERIFIED against ICAR/NHB/post-harvest literature" },
+        { "min_c": 22.0, "max_c": 28.0, "min_days": 3, "max_days": 5,  "note": "Typical Mysuru room storage for turning stage", "source": "TO BE VERIFIED against ICAR/NHB/post-harvest literature" },
+        { "min_c": 28.0, "max_c": 34.0, "min_days": 1.5, "max_days": 3.5, "note": "Warm temperatures push turning stage to full red quickly", "source": "TO BE VERIFIED against ICAR/NHB/post-harvest literature" },
+        { "min_c": 34.0, "max_c": 50.0, "min_days": 0.5, "max_days": 2,   "note": "Extreme heat risk; sell or cool immediately", "source": "TO BE VERIFIED against ICAR/NHB/post-harvest literature" }
+      ],
+      "source": "TO BE VERIFIED against ICAR/NHB/post-harvest literature"
+    },
+    "pink": {
+      "display_name": "Pink",
+      "optimal_temp_c": [10.0, 16.0],
+      "optimal_humidity_pct": [85.0, 92.0],
+      "base_days_by_temp_band": [
+        { "min_c": 10.0, "max_c": 15.0, "min_days": 5, "max_days": 8,  "note": "Cool holding band for pink stage", "source": "TO BE VERIFIED against ICAR/NHB/post-harvest literature" },
+        { "min_c": 15.0, "max_c": 22.0, "min_days": 3, "max_days": 5,  "note": "Mild room temperature pink stage", "source": "TO BE VERIFIED against ICAR/NHB/post-harvest literature" },
+        { "min_c": 22.0, "max_c": 28.0, "min_days": 2, "max_days": 3.5, "note": "Warm ambient conditions accelerate full-red softening", "source": "TO BE VERIFIED against ICAR/NHB/post-harvest literature" },
+        { "min_c": 28.0, "max_c": 34.0, "min_days": 1, "max_days": 2,   "note": "High heat quickly triggers over-ripening", "source": "TO BE VERIFIED against ICAR/NHB/post-harvest literature" },
+        { "min_c": 34.0, "max_c": 50.0, "min_days": 0.5, "max_days": 1, "note": "Urgent spoilage risk under extreme heat", "source": "TO BE VERIFIED against ICAR/NHB/post-harvest literature" }
+      ],
+      "source": "TO BE VERIFIED against ICAR/NHB/post-harvest literature"
+    },
+    "red": {
+      "display_name": "Red (Full Ripe)",
+      "optimal_temp_c": [10.0, 14.0],
+      "optimal_humidity_pct": [85.0, 92.0],
+      "base_days_by_temp_band": [
+        { "min_c": 10.0, "max_c": 15.0, "min_days": 3, "max_days": 5,   "note": "Cool chamber holding for full-ripe red tomatoes", "source": "TO BE VERIFIED against ICAR/NHB/post-harvest literature" },
+        { "min_c": 15.0, "max_c": 22.0, "min_days": 2, "max_days": 3.5, "note": "Mild ambient storage for red ripe fruit", "source": "TO BE VERIFIED against ICAR/NHB/post-harvest literature" },
+        { "min_c": 22.0, "max_c": 28.0, "min_days": 1, "max_days": 2.5, "note": "Warm storage leaves narrow window before softening", "source": "TO BE VERIFIED against ICAR/NHB/post-harvest literature" },
+        { "min_c": 28.0, "max_c": 34.0, "min_days": 0.5, "max_days": 1.5, "note": "High heat leads to rapid leak/rot in ripe fruit", "source": "TO BE VERIFIED against ICAR/NHB/post-harvest literature" },
+        { "min_c": 34.0, "max_c": 50.0, "min_days": 0.25, "max_days": 0.75, "note": "Same-day sale or rescue processing required", "source": "TO BE VERIFIED against ICAR/NHB/post-harvest literature" }
+      ],
+      "source": "TO BE VERIFIED against ICAR/NHB/post-harvest literature"
+    }
+  },
+  "modifiers": {
+    "chilling_injury_below_c": {
+      "threshold_c": 10.0,
+      "multiplier": 0.75,
+      "note": "Tomatoes below 10C suffer chilling injury and accelerated decay after warming",
+      "source": "TO BE VERIFIED against ICAR/NHB/post-harvest literature"
+    },
+    "low_humidity_shrink": {
+      "threshold_pct": 75.0,
+      "multiplier": 0.85,
+      "note": "Dry air below 75% RH accelerates transpiration shriveling",
+      "source": "TO BE VERIFIED against ICAR/NHB/post-harvest literature"
+    },
+    "high_humidity_rot": {
+      "threshold_pct": 95.0,
+      "multiplier": 0.75,
+      "note": "Condensation above 95% RH encourages fungal soft rot",
+      "source": "TO BE VERIFIED against ICAR/NHB/post-harvest literature"
+    },
+    "weight_loss_penalties": [
+      { "min_pct": 3.0, "max_pct": 6.0, "multiplier": 0.85, "note": "Moderate moisture shrink (3-6%)", "source": "TO BE VERIFIED against ICAR/NHB/post-harvest literature" },
+      { "min_pct": 6.0, "max_pct": 100.0, "multiplier": 0.65, "note": "Severe shriveling / moisture loss (>6%)", "source": "TO BE VERIFIED against ICAR/NHB/post-harvest literature" }
+    ],
+    "damage_penalties": [
+      { "min_pct": 5.0, "max_pct": 15.0, "multiplier": 0.8, "note": "5-15% bruised/cracked fruits trigger ethylene spread", "source": "TO BE VERIFIED against ICAR/NHB/post-harvest literature" },
+      { "min_pct": 15.0, "max_pct": 100.0, "multiplier": 0.55, "note": ">15% damaged fruits rapidly spoil adjacent healthy tomatoes", "source": "TO BE VERIFIED against ICAR/NHB/post-harvest literature" }
+    ],
+    "variety_factors": {
+      "arka_rakshak": { "multiplier": 1.15, "note": "Firm-fleshed F1 hybrid bred for longer shelf life", "source": "TO BE VERIFIED against ICAR/NHB/post-harvest literature" },
+      "arka_vikas": { "multiplier": 1.0, "note": "Standard fresh-market variety", "source": "TO BE VERIFIED against ICAR/NHB/post-harvest literature" },
+      "naati_local": { "multiplier": 0.8, "note": "Thinner skin, juicier local variety; bruises faster", "source": "TO BE VERIFIED against ICAR/NHB/post-harvest literature" },
+      "hybrid_sahoo": { "multiplier": 1.1, "note": "Firm transport-tolerant hybrid", "source": "TO BE VERIFIED against ICAR/NHB/post-harvest literature" }
+    }
+  },
+  "learning_calibration": {
+    "min_outcomes_for_insight": 5,
+    "min_outcomes_for_calibration": 8,
+    "max_adjustment_pct": 0.20,
+    "source": "TO BE VERIFIED against ICAR/NHB/post-harvest literature"
+  }
+}

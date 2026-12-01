@@ -1,0 +1,109 @@
+{
+  "dataset_label": "SAMPLE",
+  "note": "Sample Karnataka mandi dataset for demonstration. Replace with verified Agmarknet / APMC feeds via MarketPriceAdapter.",
+  "date": "2026-12-01",
+  "markets": [
+    {
+      "market_id": "mysuru_apmc",
+      "name": "Mysuru APMC (Bandipalya)",
+      "district": "Mysuru",
+      "distance_km": 14.0,
+      "transport_rate_per_km_inr": 16.0,
+      "flat_truck_cost_inr": 210.0,
+      "commission_pct": 4.0,
+      "capacity_kg": 1500.0,
+      "operating_hours": "05:30 - 13:30",
+      "prices_by_grade": {
+        "A": 27.5,
+        "B": 23.5,
+        "C": 15.5
+      },
+      "source": "SAMPLE"
+    },
+    {
+      "market_id": "local_mandi",
+      "name": "Local Village Mandi (Nanjangud Rd)",
+      "district": "Mysuru",
+      "distance_km": 5.0,
+      "transport_rate_per_km_inr": 15.0,
+      "flat_truck_cost_inr": 90.0,
+      "commission_pct": 2.0,
+      "capacity_kg": 400.0,
+      "operating_hours": "06:00 - 11:30",
+      "prices_by_grade": {
+        "A": 21.0,
+        "B": 18.0,
+        "C": 13.0
+      },
+      "source": "SAMPLE"
+    },
+    {
+      "market_id": "mandya_apmc",
+      "name": "Mandya APMC Market",
+      "district": "Mandya",
+      "distance_km": 45.0,
+      "transport_rate_per_km_inr": 18.0,
+      "flat_truck_cost_inr": 650.0,
+      "commission_pct": 4.5,
+      "capacity_kg": 1200.0,
+      "operating_hours": "06:00 - 14:00",
+      "prices_by_grade": {
+        "A": 27.5,
+        "B": 23.0,
+        "C": 15.5
+      },
+      "source": "SAMPLE"
+    },
+    {
+      "market_id": "hassan_apmc",
+      "name": "Hassan APMC Market",
+      "district": "Hassan",
+      "distance_km": 115.0,
+      "transport_rate_per_km_inr": 19.0,
+      "flat_truck_cost_inr": 1450.0,
+      "commission_pct": 5.0,
+      "capacity_kg": 1000.0,
+      "operating_hours": "05:30 - 13:00",
+      "prices_by_grade": {
+        "A": 28.0,
+        "B": 23.5,
+        "C": 15.0
+      },
+      "source": "SAMPLE"
+    },
+    {
+      "market_id": "bengaluru_kr",
+      "name": "Bengaluru KR Market",
+      "district": "Bengaluru",
+      "distance_km": 145.0,
+      "transport_rate_per_km_inr": 20.0,
+      "flat_truck_cost_inr": 1950.0,
+      "commission_pct": 7.0,
+      "capacity_kg": 3000.0,
+      "operating_hours": "04:00 - 12:00",
+      "prices_by_grade": {
+        "A": 31.0,
+        "B": 25.5,
+        "C": 16.0
+      },
+      "source": "SAMPLE"
+    },
+    {
+      "market_id": "bengaluru_yeshwanthpur",
+      "name": "Bengaluru Yeshwanthpur APMC",
+      "district": "Bengaluru",
+      "distance_km": 152.0,
+      "transport_rate_per_km_inr": 20.0,
+      "flat_truck_cost_inr": 2050.0,
+      "commission_pct": 6.5,
+      "capacity_kg": 4000.0,
+      "operating_hours": "04:30 - 14:00",
+      "prices_by_grade": {
+        "A": 32.0,
+        "B": 26.5,
+        "C": 16.5
+      },
+      "source": "SAMPLE"
+    }
+  ]
+}
